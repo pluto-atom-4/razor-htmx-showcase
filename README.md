@@ -156,7 +156,7 @@ Prerequisites:
 - `.claude/settings.json` and `.mcp.json` are valid JSON;
 - `.claude/hooks/*.sh` pass `bash -n` and have LF line endings;
 - `.claude/settings.local.json` is not staged;
-- no recognised token pattern, user home path or email address is staged. `example.com`, `.org`, `.net` and some no-reply addresses are allowed.
+- those staged files hold no recognised token pattern, user home path or email address. `example.com`, `.org`, `.net` and some no-reply addresses are allowed.
 
 It needs `bash`, `git` and `jq`. It is a local convenience: it is not a CI check or a security boundary, `git commit --no-verify` skips it, and it does not run until you install it. The pattern list is not complete.
 

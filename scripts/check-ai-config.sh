@@ -5,16 +5,17 @@ set -uo pipefail
 
 top=$(git rev-parse --show-toplevel) || { echo "check-ai-config: git rev-parse --show-toplevel failed" >&2; exit 2; }
 cd "$top" || { echo "check-ai-config: cannot cd to $top" >&2; exit 2; }
-changed=$(git diff --cached --name-only --no-renames --diff-filter=d -- .claude .mcp.json) \
+list=$(mktemp) || { echo "check-ai-config: mktemp failed" >&2; exit 2; }
+tmp=$(mktemp) || { rm -f "$list"; echo "check-ai-config: mktemp failed" >&2; exit 2; }
+trap 'rm -f "$list" "$tmp"' EXIT
+git diff --cached --name-only -z --no-renames --diff-filter=d -- .claude .mcp.json > "$list" \
   || { echo "check-ai-config: git diff failed" >&2; exit 2; }
-[ -n "$changed" ] || exit 0
-tmp=$(mktemp) || { echo "check-ai-config: mktemp failed" >&2; exit 2; }
-trap 'rm -f "$tmp"' EXIT
+[ -s "$list" ] || exit 0
 
 report() { printf 'check-ai-config: %s\n' "$*" >&2; failed=1; }
 
 scan_lines() {
-  # $1 file, $2 label, $3 grep options, $4 pattern; reports line numbers only
+  # Reports line numbers only, so matched text is never echoed.
   local f=$1 label=$2 out rc=0 n
   out=$(LC_ALL=C grep "$3" -e "$4" "$tmp") || rc=$?
   case $rc in
@@ -71,8 +72,13 @@ check_file() {
       if LC_ALL=C grep -qU -e $'\r' "$tmp"; then
         report "$f: CR line ending"
       fi
-      if ! err=$("$BASH" -n < "$tmp" 2>&1); then
-        report "$f: shell syntax error: $err"
+      if ! err=$(LC_ALL=C "$BASH" -n < "$tmp" 2>&1); then
+        re='line ([0-9]+)'
+        if [[ $err =~ $re ]]; then
+          report "$f: shell syntax error near line ${BASH_REMATCH[1]}"
+        else
+          report "$f: shell syntax error"
+        fi
       fi
       ;;
   esac
@@ -86,19 +92,19 @@ check_file() {
   scan_lines "$f" "possible literal token" -anE '-----BEGIN [A-Z ]*PRIVATE KEY-----'
   scan_lines "$f" "possible literal token" -anE 'eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}'
   scan_lines "$f" "possible literal token" -aniE 'bearer[[:space:]]+[A-Za-z0-9._~+/=-]{20,}'
-  scan_lines "$f" "possible literal token" -aniE '"[A-Za-z0-9_-]*(token|secret|password|passwd|api[_-]?key)"[[:space:]]*:[[:space:]]*"[^"$<[:space:]]{8,}"'
+  scan_lines "$f" "possible literal token" -aniE '"[A-Za-z0-9_-]*(token|secret|password|passwd|api[_-]?key)"[[:space:]]*:[[:space:]]*"([^"$<\\]|\\.)([^"\\]|\\.){7,}"'
   scan_lines "$f" "home path" -anE '(^|[^A-Za-z0-9._-])/(home|Users)/[A-Za-z0-9._-]+'
-  scan_lines "$f" "home path" -anE '(^|[^A-Za-z0-9._-])/root/'
+  scan_lines "$f" "home path" -anE '(^|[^A-Za-z0-9._-])/ro[o]t/'
   scan_lines "$f" "home path" -anE '/mnt/[a-z]/Users/[A-Za-z0-9._-]+'
   scan_lines "$f" "home path" -anE '(^|[^A-Za-z0-9])[A-Za-z]:[\\/]+[Uu]sers[\\/]+[A-Za-z0-9._-]+'
   scan_email "$f"
 }
 
 failed=0
-# Process substitution, not a pipe: keeps the loop in this shell so failed survives; nothing in the loop may read stdin.
+# Loop input is $list; nothing in the loop may read stdin.
 while IFS= read -r -d '' f; do
   check_file "$f"
-done < <(git diff --cached --name-only -z --no-renames --diff-filter=d -- .claude .mcp.json)
+done < "$list"
 
 if [ "$failed" -ne 0 ]; then
   echo "check-ai-config: commit refused. Fix, stage again, retry. For a false positive, git commit --no-verify skips all pre-commit hooks." >&2
