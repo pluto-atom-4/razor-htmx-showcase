@@ -1,7 +1,9 @@
+using System.Globalization;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using FactoryApp.Domain;
 using FactoryApp.Domain.Entities;
+using FactoryApp.Web.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.Mvc.ViewFeatures;
@@ -9,11 +11,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace FactoryApp.Web.Pages;
 
-public class BoardModel(FactoryDbContext db, BuildService builds, IEventHub events) : PageModel
+public class BoardModel(FactoryDbContext db, BuildService builds, IEventHub events, AnalyticsService analytics) : PageModel
 {
     public static readonly string[] Stations = ["ASSEMBLY-1", "TEST-BAY-1", "TEST-BAY-2"];
 
     public IReadOnlyList<BoardColumn> Columns { get; private set; } = [];
+
+    public PhaseStats Stats { get; private set; } = null!;
 
     public async Task OnGetAsync(CancellationToken ct)
     {
@@ -24,6 +28,7 @@ public class BoardModel(FactoryDbContext db, BuildService builds, IEventHub even
         }
 
         Columns = columns;
+        Stats = await analytics.GetPhaseStatsAsync(ct);
     }
 
     public async Task<IActionResult> OnPostChangeStatusAsync([FromForm] ChangeStatusInput input, CancellationToken ct)
@@ -109,6 +114,9 @@ public class BoardModel(FactoryDbContext db, BuildService builds, IEventHub even
         return Partial("_Column", await LoadColumnAsync(Enum.Parse<BuildStatus>(status!), ct));
     }
 
+    public async Task<IActionResult> OnGetPhaseCardsAsync(CancellationToken ct) =>
+        Partial("_PhaseCards", await analytics.GetPhaseStatsAsync(ct));
+
     // Each column is capped at 200 cards on its own, so the page and a move response agree.
     // Flat subquery values: a nullable record from FirstOrDefault is not reliably null in EF.
     private async Task<BoardColumn> LoadColumnAsync(BuildStatus status, CancellationToken ct)
@@ -144,6 +152,34 @@ public class BoardModel(FactoryDbContext db, BuildService builds, IEventHub even
 
         return new BoardColumn(status, cards);
     }
+
+    public static string FormatDuration(double? ms)
+    {
+        if (ms is not { } value)
+        {
+            return "n/a";
+        }
+
+        if (value < 1000)
+        {
+            return value.ToString("0", CultureInfo.InvariantCulture) + " ms";
+        }
+
+        if (value < 60_000)
+        {
+            return (value / 1000).ToString("0.0", CultureInfo.InvariantCulture) + " s";
+        }
+
+        if (value < 3_600_000)
+        {
+            return (value / 60_000).ToString("0.0", CultureInfo.InvariantCulture) + " min";
+        }
+
+        return (value / 3_600_000).ToString("0.0", CultureInfo.InvariantCulture) + " h";
+    }
+
+    public static string FormatPercent(double? ratio) =>
+        ratio is not { } value ? "n/a" : (value * 100).ToString("0", CultureInfo.InvariantCulture) + "%";
 
     private static ContentResult UnprocessableFragment(string message) => new()
     {

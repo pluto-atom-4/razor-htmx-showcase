@@ -1,0 +1,46 @@
+@model FactoryApp.Web.Services.PhaseStats
+<div id="phase-cards" class="phase-cards" hx-get="/Board?handler=PhaseCards" hx-trigger="sse:analytics-changed, sse:resync, board:resync from:body" hx-swap="outerHTML" hx-sync="this:replace">
+    <article class="phase-card">
+        <h2>Pending</h2>
+        <dl>
+            <dt>WIP</dt>
+            <dd id="pending-count">@Model.PendingWip.Count</dd>
+            <dt>Oldest</dt>
+            <dd id="pending-age">@BoardModel.FormatDuration(Model.PendingWip.OldestAge?.TotalMilliseconds)</dd>
+        </dl>
+    </article>
+    <article class="phase-card">
+        <h2>Running</h2>
+        <dl>
+            <dt>WIP</dt>
+            <dd id="running-count">@Model.RunningWip.Count</dd>
+            <dt>Oldest</dt>
+            <dd id="running-age">@BoardModel.FormatDuration(Model.RunningWip.OldestAge?.TotalMilliseconds)</dd>
+            <dt>Median</dt>
+            <dd id="running-median">@BoardModel.FormatDuration(Model.RunningDurations.MedianMs)</dd>
+            <dt>p90</dt>
+            <dd id="running-p90">@BoardModel.FormatDuration(Model.RunningDurations.P90Ms)</dd>
+            <dt>n</dt>
+            <dd id="running-n">@Model.RunningDurations.TimedCount</dd>
+            <dt>Untimed</dt>
+            <dd id="running-untimed">@Model.RunningDurations.UntimedCount</dd>
+        </dl>
+    </article>
+    <article class="phase-card">
+        <h2>Test run</h2>
+        <dl>
+            <dt>First-pass yield</dt>
+            <dd id="testrun-yield">@BoardModel.FormatPercent(Model.FirstPassYield)</dd>
+            <dt>Builds tested</dt>
+            <dd id="testrun-tested">@Model.TestedBuilds</dd>
+            <dt>Median</dt>
+            <dd id="testrun-median">@BoardModel.FormatDuration(Model.TestRunDurations.MedianMs)</dd>
+            <dt>p90</dt>
+            <dd id="testrun-p90">@BoardModel.FormatDuration(Model.TestRunDurations.P90Ms)</dd>
+            <dt>n</dt>
+            <dd id="testrun-n">@Model.TestRunDurations.TimedCount</dd>
+            <dt>Untimed</dt>
+            <dd id="testrun-untimed">@Model.TestRunDurations.UntimedCount</dd>
+        </dl>
+    </article>
+</div>
