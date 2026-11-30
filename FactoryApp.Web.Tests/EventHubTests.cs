@@ -38,6 +38,10 @@ public class EventHubTests
             Assert.NotEqual(EventNames.Resync, e.Name);
             Assert.Equal((long)i + 1, e.Id);
         }
+
+        var overflowed = await b.ReadAsync(FiveSeconds());
+        Assert.NotNull(overflowed);
+        Assert.Equal(EventNames.Resync, overflowed.Name);
     }
 
     [Fact]

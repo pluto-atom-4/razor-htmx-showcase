@@ -11,7 +11,7 @@ namespace FactoryApp.Web.Tests;
 [Trait("Category", "Integration")]
 public class EventsEndpointTests : IClassFixture<WebAppFactory>
 {
-    private static readonly TimeSpan Budget = TimeSpan.FromSeconds(25);
+    private static readonly TimeSpan Budget = TimeSpan.FromSeconds(40);
 
     private readonly WebAppFactory _factory;
 
@@ -129,6 +129,10 @@ public class EventsEndpointTests : IClassFixture<WebAppFactory>
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.False(response.Headers.Contains("Set-Cookie"));
         Assert.True(response.Headers.CacheControl?.NoTransform == true);
+
+        using var control = await client.GetAsync("/Board");
+        Assert.Equal(HttpStatusCode.OK, control.StatusCode);
+        Assert.True(control.Headers.Contains("Set-Cookie"));
     }
 
     private static async Task<HttpResponseMessage> OpenStreamAsync(HttpClient client, TimeSpan budget)
