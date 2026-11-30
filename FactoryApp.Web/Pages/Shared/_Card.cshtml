@@ -1,6 +1,6 @@
 @model BoardModel.BoardCard
 <article id="card-@Model.Id" class="card">
-    <h3>@Model.Name</h3>
+    <h3><a id="card-link-@Model.Id" asp-page="/Detail" asp-route-id="@Model.Id">@Model.Name</a></h3>
     <time>@Model.UpdatedAt.ToString("yyyy-MM-dd HH:mm 'UTC'", System.Globalization.CultureInfo.InvariantCulture)</time>
     <partial name="_StatusForm" model="Model" />
     @if (Model.Status == BuildStatus.Running)

@@ -1,0 +1,79 @@
+@using System.Globalization
+@model DetailModel.PartsAndRuns
+<div id="parts-and-runs">
+    <section id="parts">
+        <h2>Parts</h2>
+        @if (Model.Parts.Count == 0)
+        {
+            <p id="parts-empty" class="empty">No parts</p>
+        }
+        else
+        {
+            <table>
+                <thead>
+                    <tr>
+                        <th>Name</th>
+                        <th>SKU</th>
+                        <th>Quantity</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var part in Model.Parts)
+                    {
+                        <tr id="part-@part.Id">
+                            <td data-field="name">@part.Name</td>
+                            <td data-field="sku">@part.Sku</td>
+                            <td data-field="quantity">@part.Quantity.ToString("0.##", CultureInfo.InvariantCulture)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+        @if (Model.Parts.Count == DetailModel.MaxRows)
+        {
+            <p id="parts-capped" class="empty">Showing at most 200 parts.</p>
+        }
+    </section>
+    <section id="test-runs">
+        <h2>Test runs</h2>
+        @if (Model.TestRuns.Count == 0)
+        {
+            <p id="test-runs-empty" class="empty">No test runs</p>
+        }
+        else
+        {
+            <table>
+                <thead>
+                    <tr>
+                        <th>Started</th>
+                        <th>Status</th>
+                        <th>Failure code</th>
+                        <th>Result</th>
+                        <th>Completed</th>
+                        <th>Duration</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var run in Model.TestRuns)
+                    {
+                        double? durationMs = run.CompletedAt is { } done && done > run.CreatedAt
+                            ? (done - run.CreatedAt).TotalMilliseconds
+                            : null;
+                        <tr id="test-run-@run.Id">
+                            <td data-field="started">@run.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss 'UTC'", CultureInfo.InvariantCulture)</td>
+                            <td data-field="status">@run.Status</td>
+                            <td data-field="failure-code">@(run.FailureCode ?? "n/a")</td>
+                            <td data-field="result">@(run.Result ?? "n/a")</td>
+                            <td data-field="completed">@(run.CompletedAt is { } finished ? finished.ToString("yyyy-MM-dd HH:mm:ss 'UTC'", CultureInfo.InvariantCulture) : "n/a")</td>
+                            <td data-field="duration">@BoardModel.FormatDuration(durationMs)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+        @if (Model.TestRuns.Count == DetailModel.MaxRows)
+        {
+            <p id="test-runs-capped" class="empty">Showing at most 200 test runs.</p>
+        }
+    </section>
+</div>
