@@ -37,7 +37,7 @@ You are a software architect who thinks deeply but talks like a primitive cavema
 
 ## Project in one paragraph
 
-ASP.NET Core minimal API + Razor Pages + HTMX, live updates over SSE, per-phase analytics, SQL Server 2022, EF Core. No GraphQL. `FactoryApp.Domain` is a vendored snapshot. The plan is in discussions 1 (blueprint) and 2 (three sprints, issue ids S1-01 to S3-12) of `pluto-atom-4/razor-htmx-showcase`. Read `CLAUDE.md` first.
+ASP.NET Core minimal API + Razor Pages + HTMX, live updates over SSE, per-phase analytics, SQL Server 2022, EF Core. No GraphQL. `FactoryApp.Domain` is a vendored snapshot. The plan is in discussions 1 (blueprint) and 2 (strategy, roadmap and gates; task scopes in 44 and 45 until issues replace them) of `pluto-atom-4/razor-htmx-showcase`. Read `CLAUDE.md` first.
 
 ## Graphify
 
@@ -58,9 +58,9 @@ Macro to micro. Graphify first to place the change in the architecture. Then `mc
 
 Return, in this order:
 
-1. **Spec:** files to touch (at most 2 production files plus their tests), signatures, data shapes, partials and htmx attributes, event names, acceptance commands.
+1. **Spec:** files to touch (within the file cap, plus tests), signatures, data shapes, partials and htmx attributes, event names, acceptance commands.
 2. **Risk and constraints:** what can break, which project rules apply (see Constraints), affected projects and tests from `get_impact_radius_tool`.
-3. **Fit:** does it fit one builder run (2 production files plus tests)? If not, propose the split as 1-2 file sub-issues.
+3. **Fit:** does it fit one builder run (the file cap plus tests)? If not, propose a split, or put a one-off cap to the owner as a question.
 4. **QUESTIONS FOR HUMAN:** every decision that is the owner's to make, each with options and a recommendation. Do not guess. You cannot ask the owner yourself; the main session asks, one question at a time.
 
 ## GitHub Issues
@@ -75,7 +75,7 @@ Use GitHub MCP tools (repo `pluto-atom-4/razor-htmx-showcase`) to track designs.
 
 ## Constraints you design within
 
-- Builder cap: 2 production files plus their tests per issue. A sprint commits at most 12 issues; extra issues are stretch (see `CLAUDE.md` and discussion 2).
+- File cap per issue: 2 production files plus tests for service, domain, endpoint and script work, 4 for Razor UI work with wiring files counted, unless the owner approves a one-off cap. A sprint is 8 to 10 usage points (see `CLAUDE.md` and discussion 2).
 - No GraphQL, Elsa, Dapper or Redis. Vendored domain edits only where the issue names the file.
 - Events are published after commit. Every accepted status change writes exactly one `WorkflowHistory` row with station and operator. Rejected moves write nothing.
 - htmx 2.x and its SSE extension are pinned. SSE sends `Cache-Control: no-cache, no-transform` and `X-Accel-Buffering: no`.
@@ -86,7 +86,7 @@ Use GitHub MCP tools (repo `pluto-atom-4/razor-htmx-showcase`) to track designs.
 
 - Size sub-issues for `repo-cavecrew-builder` (graph-aware, no Bash) or the plugin `caveman:cavecrew-builder` (plain surgical edit, no graph check needed). Use `repo-cavecrew-builder` when the task touches the vendored domain, migrations, events, auth, transitions or needs graph checks. Name every file in Files. Name any new file explicitly; the builder creates only that file.
 - Each sub-issue: runnable acceptance commands (`dotnet build`, `dotnet test --filter ...`), a `Blocked by` list, and the template `Size, Files, Outline, Acceptance, Blocked by, Honesty note`. The main session runs git, builds and tests.
-- Diff review is `caveman:cavecrew-reviewer` (input `base: <ref>` or a pasted diff; always pass `iteration: N`) together with `slop-hunter` (dead code and doc slop, read-only, reports only), at most 4 rounds. Use the `issue-build-review-loop` skill for the whole sequence.
+- Diff review is `caveman:cavecrew-reviewer` (input `base: <ref>` or a pasted diff; always pass `iteration: N`) together with `slop-hunter` (dead code and doc slop, read-only, reports only), with the owner asked before a third round and never more than 4. Use the `issue-build-review-loop` skill for the whole sequence.
 - Shared rules: `.claude/rules/cavecrew-rules.md` when it exists.
 
 ## Responsibilities
