@@ -1,0 +1,200 @@
+using System.Net;
+using System.Text.RegularExpressions;
+using FactoryApp.Domain;
+using FactoryApp.Domain.Entities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace FactoryApp.Web.Tests;
+
+[Trait("Category", "Integration")]
+public class BuildDetailPageTests(WebAppFactory factory) : IClassFixture<WebAppFactory>
+{
+    private const string FailedBuildId = "10000000-0000-0000-0000-000000000005";
+    private const string DecimalBuildId = "10000000-0000-0000-0000-000000000011";
+    private const string PendingBuildId = "10000000-0000-0000-0000-000000000001";
+
+    [Fact]
+    public async Task Anonymous_detail_redirects_to_login()
+    {
+        using var anonymous = AuthTestClient.CreateClient(factory);
+
+        var response = await anonymous.GetAsync($"/Builds/{FailedBuildId}");
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.StartsWith(AuthTestClient.LoginPath, HtmlAssert.PathAndQuery(response));
+    }
+
+    [Theory]
+    [InlineData("not-a-guid")]
+    [InlineData("3f2b1c4e-8d7a-4b6c-9e10-5a4d3c2b1a00")]
+    public async Task Unknown_or_malformed_id_is_404(string id)
+    {
+        using var client = await AuthTestClient.CreateAuthenticatedClientAsync(factory);
+
+        using var response = await client.GetAsync($"/Builds/{id}");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Detail_shows_the_header_of_a_seeded_build()
+    {
+        using var client = await AuthTestClient.CreateAuthenticatedClientAsync(factory);
+
+        var body = await client.GetStringAsync($"/Builds/{FailedBuildId}");
+
+        Assert.Contains("<h1 id=\"build-name\">Failed Build B</h1>", body);
+        Assert.Contains("<dd id=\"build-status\">Failed</dd>", body);
+        Assert.Contains("<p id=\"build-description\">Build failed during testing phase</p>", body);
+        var live = body.IndexOf("<div id=\"build-live\">", StringComparison.Ordinal);
+        var partsAndRuns = body.IndexOf("<div id=\"parts-and-runs\">", StringComparison.Ordinal);
+        Assert.True(live >= 0 && partsAndRuns > live, "Parts and runs are not inside the build live region.");
+    }
+
+    [Fact]
+    public async Task Parts_are_listed_by_name_with_sku_and_quantity()
+    {
+        using var client = await AuthTestClient.CreateAuthenticatedClientAsync(factory);
+
+        var body = await client.GetStringAsync($"/Builds/{DecimalBuildId}");
+
+        Assert.Equal(new[] { "SKU-HALF-001", "SKU-1.5-002", "SKU-2.75-003" }, Cells(body, "sku"));
+        Assert.Equal(new[] { "0.5", "1.5", "2.75" }, Cells(body, "quantity"));
+    }
+
+    [Fact]
+    public async Task Build_without_parts_runs_or_description_shows_the_empty_texts()
+    {
+        var buildId = await BoardDb.AddBuildAsync(factory, BuildStatus.Pending);
+        using var client = await AuthTestClient.CreateAuthenticatedClientAsync(factory);
+
+        var body = await client.GetStringAsync($"/Builds/{buildId}");
+
+        Assert.Contains("<p id=\"parts-empty\" class=\"empty\">No parts</p>", body);
+        Assert.Contains("<p id=\"test-runs-empty\" class=\"empty\">No test runs</p>", body);
+        Assert.DoesNotContain("id=\"build-description\"", body);
+    }
+
+    [Fact]
+    public async Task Parts_are_capped_at_200()
+    {
+        var buildId = await BoardDb.AddBuildAsync(factory, BuildStatus.Pending);
+        await AddPartsAsync(buildId, 201);
+        using var client = await AuthTestClient.CreateAuthenticatedClientAsync(factory);
+
+        var body = await client.GetStringAsync($"/Builds/{buildId}");
+
+        Assert.Equal(200, Regex.Matches(body, "<tr id=\"part-").Count);
+        Assert.Contains("<p id=\"parts-capped\" class=\"empty\">Showing at most 200 parts.</p>", body);
+    }
+
+    [Fact]
+    public async Task Test_runs_are_newest_first_with_durations()
+    {
+        var buildId = await BoardDb.AddBuildAsync(factory, BuildStatus.Running);
+        var baseTime = new DateTime(2026, 11, 10, 8, 0, 0, DateTimeKind.Utc);
+        var older = Guid.NewGuid();
+        var newer = Guid.NewGuid();
+        var newest = Guid.NewGuid();
+        await AddTestRunsAsync(
+            new TestRun
+            {
+                Id = older,
+                BuildId = buildId,
+                Status = TestStatus.Passed,
+                CreatedAt = baseTime,
+                CompletedAt = baseTime.AddSeconds(90),
+            },
+            new TestRun
+            {
+                Id = newer,
+                BuildId = buildId,
+                Status = TestStatus.Failed,
+                FailureCode = "LEAK",
+                CreatedAt = baseTime.AddHours(1),
+                CompletedAt = baseTime.AddHours(1),
+            },
+            new TestRun
+            {
+                Id = newest,
+                BuildId = buildId,
+                Status = TestStatus.Running,
+                CreatedAt = baseTime.AddHours(2),
+            });
+        using var client = await AuthTestClient.CreateAuthenticatedClientAsync(factory);
+
+        var body = await client.GetStringAsync($"/Builds/{buildId}");
+
+        var newestIndex = body.IndexOf($"<tr id=\"test-run-{newest}\">", StringComparison.Ordinal);
+        var newerIndex = body.IndexOf($"<tr id=\"test-run-{newer}\">", StringComparison.Ordinal);
+        var olderIndex = body.IndexOf($"<tr id=\"test-run-{older}\">", StringComparison.Ordinal);
+        Assert.True(newestIndex >= 0 && newestIndex < newerIndex && newerIndex < olderIndex, "Test runs are not newest first.");
+
+        var olderRow = Row(body, $"test-run-{older}");
+        Assert.Contains("<td data-field=\"started\">2026-11-10 08:00:00 UTC</td>", olderRow);
+        Assert.Contains("<td data-field=\"completed\">2026-11-10 08:01:30 UTC</td>", olderRow);
+        Assert.Contains("<td data-field=\"duration\">1.5 min</td>", olderRow);
+
+        var newerRow = Row(body, $"test-run-{newer}");
+        Assert.Contains("<td data-field=\"failure-code\">LEAK</td>", newerRow);
+        Assert.Contains("<td data-field=\"duration\">n/a</td>", newerRow);
+
+        var newestRow = Row(body, $"test-run-{newest}");
+        Assert.Contains("<td data-field=\"status\">Running</td>", newestRow);
+        Assert.Contains("<td data-field=\"completed\">n/a</td>", newestRow);
+        Assert.Contains("<td data-field=\"duration\">n/a</td>", newestRow);
+    }
+
+    [Fact]
+    public async Task Board_and_column_fragment_link_each_card_to_its_detail_page()
+    {
+        using var client = await AuthTestClient.CreateAuthenticatedClientAsync(factory);
+        const string anchor =
+            "<a id=\"card-link-10000000-0000-0000-0000-000000000001\" href=\"/Builds/10000000-0000-0000-0000-000000000001\">Q2 2026 Production Run</a>";
+
+        var board = await client.GetStringAsync("/Board");
+        var column = await client.GetStringAsync("/Board?handler=Column&status=Pending");
+
+        Assert.Contains(anchor, board);
+        Assert.Contains(anchor, column);
+    }
+
+    private static string[] Cells(string body, string field) =>
+        Regex.Matches(body, $"<td data-field=\"{field}\">([^<]*)</td>")
+            .Select(m => m.Groups[1].Value)
+            .ToArray();
+
+    private static string Row(string body, string rowId)
+    {
+        var match = Regex.Match(body, $"<tr id=\"{rowId}\">[\\s\\S]*?</tr>");
+        Assert.True(match.Success, $"Row {rowId} not found.");
+        return match.Value;
+    }
+
+    private async Task AddPartsAsync(Guid buildId, int count)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<FactoryDbContext>();
+        for (var i = 0; i < count; i++)
+        {
+            db.Parts.Add(new Part
+            {
+                Id = Guid.NewGuid(),
+                BuildId = buildId,
+                Name = $"Bulk part {i:000}",
+                SKU = $"SKU-BULK-{i:000}",
+                Quantity = 1,
+            });
+        }
+        await db.SaveChangesAsync();
+    }
+
+    private async Task AddTestRunsAsync(params TestRun[] runs)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<FactoryDbContext>();
+        db.TestRuns.AddRange(runs);
+        await db.SaveChangesAsync();
+    }
+}
