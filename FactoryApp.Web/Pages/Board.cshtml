@@ -6,9 +6,11 @@
 
 <h1>Board</h1>
 
+<div id="board-live" hx-ext="sse" sse-connect="/events">
 <div class="board">
     @foreach (var column in Model.Columns)
     {
         <partial name="_Column" model="column" />
     }
+</div>
 </div>

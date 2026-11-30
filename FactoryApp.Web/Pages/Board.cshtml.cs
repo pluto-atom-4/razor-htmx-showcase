@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace FactoryApp.Web.Pages;
 
-public class BoardModel(FactoryDbContext db, BuildService builds) : PageModel
+public class BoardModel(FactoryDbContext db, BuildService builds, IEventHub events) : PageModel
 {
     public static readonly string[] Stations = ["ASSEMBLY-1", "TEST-BAY-1", "TEST-BAY-2"];
 
@@ -52,7 +52,11 @@ public class BoardModel(FactoryDbContext db, BuildService builds) : PageModel
             return UnprocessableFragment(result.Error ?? "Invalid request.");
         }
 
-        // Do not publish result.Event here; publishing must happen after commit.
+        // Runs only after commit; any new BuildService caller must publish too.
+        events.Publish(EventNames.Column(result.Event!.OldStatus), input.BuildId);
+        events.Publish(EventNames.Column(input.NewStatus), input.BuildId);
+        events.Publish(EventNames.AnalyticsChanged, input.BuildId);
+
         var oldColumn = await LoadColumnAsync(result.Event!.OldStatus, ct);
         var newColumn = await LoadColumnAsync(input.NewStatus, ct);
         return Partial("_MoveResult", new MoveResult(oldColumn, newColumn));
@@ -84,12 +88,25 @@ public class BoardModel(FactoryDbContext db, BuildService builds) : PageModel
             return UnprocessableFragment(result.Error ?? "Invalid request.");
         }
 
+        events.Publish(EventNames.Column(BuildStatus.Running), input.BuildId);
+        events.Publish(EventNames.AnalyticsChanged, input.BuildId);
+
         var runningColumn = await LoadColumnAsync(BuildStatus.Running, ct);
         return new PartialViewResult
         {
             ViewName = "_Column",
             ViewData = new ViewDataDictionary<BoardColumn>(ViewData, runningColumn) { ["Oob"] = true },
         };
+    }
+
+    public async Task<IActionResult> OnGetColumnAsync([FromQuery] string? status, CancellationToken ct)
+    {
+        if (Array.IndexOf(Enum.GetNames<BuildStatus>(), status) < 0)
+        {
+            return UnprocessableFragment("Invalid request.");
+        }
+
+        return Partial("_Column", await LoadColumnAsync(Enum.Parse<BuildStatus>(status!), ct));
     }
 
     // Each column is capped at 200 cards on its own, so the page and a move response agree.
