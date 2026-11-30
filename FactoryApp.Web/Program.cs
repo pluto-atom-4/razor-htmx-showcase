@@ -1,5 +1,6 @@
 using FactoryApp.Domain;
 using FactoryApp.Domain.TestFixtures;
+using FactoryApp.Web;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -11,6 +12,7 @@ builder.Services.AddRazorPages();
 
 builder.Services.AddScoped<FactoryApp.Web.Services.AuthService>();
 builder.Services.AddScoped<BuildService>();
+builder.Services.AddSingleton<IEventHub, EventHub>();
 builder.Services.AddAuthentication(Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
     {
@@ -28,6 +30,13 @@ builder.Services.AddAuthentication(Microsoft.AspNetCore.Authentication.Cookies.C
         options.Events.OnRedirectToLogin = static context =>
         {
             var headers = context.Request.Headers;
+            if (headers.Accept.ToString().Contains("text/event-stream", StringComparison.OrdinalIgnoreCase))
+            {
+                // EventSource would receive the login page as 200 and retry.
+                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                return Task.CompletedTask;
+            }
+
             if (headers.ContainsKey("HX-Request"))
             {
                 // A 302 would be followed inside the htmx XHR and the login page swapped in; HX-Redirect navigates instead.
@@ -58,12 +67,19 @@ builder.Services.AddAuthentication(Microsoft.AspNetCore.Authentication.Cookies.C
             context.Response.Redirect(context.RedirectUri);
             return Task.CompletedTask;
         };
+        options.Events.OnCheckSlidingExpiration = static context =>
+        {
+            // Renewal rewrites Cache-Control on the open stream.
+            if (context.Request.Path == "/events") context.ShouldRenew = false;
+            return Task.CompletedTask;
+        };
     });
 builder.Services.AddAuthorizationBuilder()
     .SetFallbackPolicy(new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
 builder.Services.AddAntiforgery(o => o.HeaderName = "RequestVerificationToken");
 
 var app = builder.Build();
+app.Lifetime.ApplicationStopping.Register(app.Services.GetRequiredService<IEventHub>().Complete);
 // Opt-in: WebApplicationFactory also runs in Development, so tests must not seed by default.
 if (app.Environment.IsDevelopment() && app.Configuration["FACTORY_DEV_SEED"] == "true")
 {
@@ -82,6 +98,7 @@ app.MapGet("/health", async (FactoryDbContext db, CancellationToken ct) =>
         await db.Database.CanConnectAsync(ct) ? Results.Ok(new { status = "ok" }) : Results.StatusCode(503))
     .AllowAnonymous();
 app.MapRazorPages();
+app.MapEvents();
 
 app.Run();
 
