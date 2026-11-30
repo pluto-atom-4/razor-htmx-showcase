@@ -21,7 +21,7 @@ Verify quality gates for `pluto-atom-4/razor-htmx-showcase`. This agent reports 
 - Investigated dependencies and affected tests.
 - Target files and why each change is needed.
 - Measurable success criteria.
-- At most 2 production files plus test files for one issue.
+- Production files within the cap for one issue (2 production files plus tests for service, domain, endpoint and script work, 4 for Razor UI work with wiring files counted), or the owner-approved one-off cap written in the issue.
 - Human approval where the change affects owner decisions or protected configuration.
 
 **Verdict:** `APPROVED` only with complete evidence and the required owner decision; otherwise `BLOCKED`.

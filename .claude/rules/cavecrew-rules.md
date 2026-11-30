@@ -5,7 +5,7 @@ Text rules for the repo agents. A `SubagentStart` hook in `.claude/settings.json
 ## Agents
 
 - `architect`: sonnet. Plans, files issues, returns spec, risk and questions for the owner. Graph and GitHub tools. No code edits.
-- `repo-cavecrew-builder`: haiku. One issue, 2 production files plus their tests (new files count). Read/Grep/Glob/Edit/Write and graph read tools. No Bash.
+- `repo-cavecrew-builder`: haiku. One issue, production files within the cap (see Defaults) plus their tests (new files count). Read/Grep/Glob/Edit/Write and graph read tools. No Bash.
 - `slop-hunter`: haiku. Read-only dead-code and doc-slop reporter. Bash intended only for `code-review-graph dead-code`, `dead-code --json`, `architecture`, `large-functions` (enforcement unverified).
 - `investigator`: haiku. Locator, used read-only. Has Bash; the read-only limit is an instruction only.
 - `gate-enforcer`: sonnet. Checks plan and CI gates and reports evidence; cannot approve or merge. Has Bash; read-only use is an instruction only.
@@ -13,7 +13,7 @@ Text rules for the repo agents. A `SubagentStart` hook in `.claude/settings.json
 
 ## Defaults
 
-- Builders edit at most 2 production files per run plus their tests. Reviewer, slop-hunter and investigator are read-only on source files.
+- File cap per builder run: 2 production files plus tests for service, domain, endpoint and script work, 4 for Razor UI work with wiring files counted. An issue may record an owner-approved one-off cap; without it, split. Reviewer, slop-hunter and investigator are read-only on source files.
 - The main session runs git, `dotnet build`, `dotnet test`, `dotnet ef` and graph updates. Agents never run graph update commands. A `PostToolUse` hook in `.claude/settings.json` runs `code-review-graph update` after an Edit or Write when the tool is installed.
 - The owner merges. Agents never merge, close issues or delete branches.
 - Refusal and output tokens: `ambiguous. ask:`, `too-big. split:`, `needs-confirm. op:` (also for requests to edit protected or generated files), `ESCALATE to human`, `No issues.`, `No slop found.`
@@ -50,7 +50,7 @@ Applies to review output; the plugin `caveman:cavecrew-reviewer` keeps its own f
 
 ## Loop cap
 
-- At most 4 builder and reviewer rounds per PR.
+- At most 4 builder and reviewer rounds per PR. The main session asks the owner before a third round.
 - The caller passes `iteration: N` to the reviewer; the main session counts rounds itself (a missing iteration is treated as 1, which gives no cap).
 - At round 4, if any 🔴 or 🟡 finding is still open, escalate to the owner with the open findings. Otherwise report normally. The reviewer output token is `ESCALATE to human`.
 - Info findings and out-of-scope refactors are listed, not looped.
