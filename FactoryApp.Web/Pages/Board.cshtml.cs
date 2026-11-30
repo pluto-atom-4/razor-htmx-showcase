@@ -11,13 +11,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace FactoryApp.Web.Pages;
 
-public class BoardModel(FactoryDbContext db, BuildService builds, IEventHub events, AnalyticsService analytics) : PageModel
+public class BoardModel(FactoryDbContext db, BuildService builds, IEventHub events, AnalyticsService analytics, ILogger<BoardModel> logger) : PageModel
 {
     public static readonly string[] Stations = ["ASSEMBLY-1", "TEST-BAY-1", "TEST-BAY-2"];
 
     public IReadOnlyList<BoardColumn> Columns { get; private set; } = [];
 
-    public PhaseStats Stats { get; private set; } = null!;
+    public PhaseStats? Stats { get; private set; }
 
     public async Task OnGetAsync(CancellationToken ct)
     {
@@ -28,7 +28,15 @@ public class BoardModel(FactoryDbContext db, BuildService builds, IEventHub even
         }
 
         Columns = columns;
-        Stats = await analytics.GetPhaseStatsAsync(ct);
+        // A statistics failure must not take the columns down with it.
+        try
+        {
+            Stats = await analytics.GetPhaseStatsAsync(ct);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            logger.LogError(ex, "Phase statistics could not be read.");
+        }
     }
 
     public async Task<IActionResult> OnPostChangeStatusAsync([FromForm] ChangeStatusInput input, CancellationToken ct)
@@ -160,19 +168,23 @@ public class BoardModel(FactoryDbContext db, BuildService builds, IEventHub even
             return "n/a";
         }
 
-        if (value < 1000)
+        // The unit is chosen after rounding, so a value never prints as "1000 ms" or "60.0 s".
+        var millis = Math.Round(value, MidpointRounding.AwayFromZero);
+        if (millis < 1000)
         {
-            return value.ToString("0", CultureInfo.InvariantCulture) + " ms";
+            return millis.ToString("0", CultureInfo.InvariantCulture) + " ms";
         }
 
-        if (value < 60_000)
+        var seconds = Math.Round(value / 1000, 1, MidpointRounding.AwayFromZero);
+        if (seconds < 60)
         {
-            return (value / 1000).ToString("0.0", CultureInfo.InvariantCulture) + " s";
+            return seconds.ToString("0.0", CultureInfo.InvariantCulture) + " s";
         }
 
-        if (value < 3_600_000)
+        var minutes = Math.Round(value / 60_000, 1, MidpointRounding.AwayFromZero);
+        if (minutes < 60)
         {
-            return (value / 60_000).ToString("0.0", CultureInfo.InvariantCulture) + " min";
+            return minutes.ToString("0.0", CultureInfo.InvariantCulture) + " min";
         }
 
         return (value / 3_600_000).ToString("0.0", CultureInfo.InvariantCulture) + " h";

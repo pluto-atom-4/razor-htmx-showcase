@@ -103,6 +103,35 @@ public class PhaseCardsTests(WebAppFactory factory) : IClassFixture<WebAppFactor
     }
 
     [Fact]
+    public async Task Board_still_renders_columns_when_statistics_fail()
+    {
+        using var client = await AuthTestClient.CreateAuthenticatedClientAsync(factory);
+        await RenameHistoryAsync("WorkflowHistory", "WorkflowHistory_off");
+        try
+        {
+            using var response = await client.GetAsync("/Board");
+            var body = await response.Content.ReadAsStringAsync();
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Contains("id=\"column-Pending\"", body);
+            Assert.Contains("Statistics unavailable.", body);
+            Assert.Contains("hx-get=\"/Board?handler=PhaseCards\"", body);
+            Assert.DoesNotContain("id=\"pending-count\"", body);
+        }
+        finally
+        {
+            await RenameHistoryAsync("WorkflowHistory_off", "WorkflowHistory");
+        }
+    }
+
+    private async Task RenameHistoryAsync(string from, string to)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<FactoryDbContext>();
+        await db.Database.ExecuteSqlAsync($"EXEC sp_rename {from}, {to}");
+    }
+
+    [Fact]
     public async Task Anonymous_htmx_cards_get_gets_401_with_hx_redirect()
     {
         using var client = AuthTestClient.CreateClient(factory);
@@ -223,4 +252,26 @@ public class PhaseCardsTests(WebAppFactory factory) : IClassFixture<WebAppFactor
         });
         await db.SaveChangesAsync();
     }
+}
+
+public class PhaseCardFormatTests
+{
+    [Theory]
+    [InlineData(null, "n/a")]
+    [InlineData(0d, "0 ms")]
+    [InlineData(999.4, "999 ms")]
+    [InlineData(999.5, "1.0 s")]
+    [InlineData(59_940d, "59.9 s")]
+    [InlineData(59_960d, "1.0 min")]
+    [InlineData(3_594_000d, "59.9 min")]
+    [InlineData(3_599_999d, "1.0 h")]
+    public void Durations_pick_the_unit_after_rounding(double? ms, string expected) =>
+        Assert.Equal(expected, BoardModel.FormatDuration(ms));
+
+    [Theory]
+    [InlineData(null, "n/a")]
+    [InlineData(0d, "0%")]
+    [InlineData(1d, "100%")]
+    public void Percentages_are_whole_numbers(double? ratio, string expected) =>
+        Assert.Equal(expected, BoardModel.FormatPercent(ratio));
 }
