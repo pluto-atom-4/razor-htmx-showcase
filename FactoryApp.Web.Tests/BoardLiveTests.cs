@@ -101,6 +101,8 @@ public class BoardLiveTests(WebAppFactory factory) : IClassFixture<WebAppFactory
             Assert.Contains($"hx-get=\"/Board?handler=Column&status={status}\"", section);
             Assert.Contains($"hx-trigger=\"sse:column-{status}, sse:resync, board:resync from:body\"", section);
             Assert.Contains("hx-swap=\"outerHTML\"", section);
+            Assert.Contains("hx-sync=\"this:replace\"", section);
+            Assert.Contains("hx-disinherit=\"hx-sync\"", section);
         }
     }
 
