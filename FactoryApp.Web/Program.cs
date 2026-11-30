@@ -11,6 +11,7 @@ builder.Services.AddDbContext<FactoryDbContext>((sp, options) =>
 builder.Services.AddRazorPages();
 
 builder.Services.AddScoped<FactoryApp.Web.Services.AuthService>();
+builder.Services.AddScoped<FactoryApp.Web.Services.AnalyticsService>();
 builder.Services.AddScoped<BuildService>();
 builder.Services.AddSingleton<IEventHub, EventHub>();
 builder.Services.AddAuthentication(Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationDefaults.AuthenticationScheme)
