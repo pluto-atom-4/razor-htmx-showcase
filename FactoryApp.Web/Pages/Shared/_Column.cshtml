@@ -3,7 +3,7 @@
     var outOfBand = (ViewData["Oob"] as bool?) == true ? "outerHTML" : null;
 }
 
-<section id="column-@Model.Status" class="column" hx-swap-oob="@outOfBand">
+<section id="column-@Model.Status" class="column" hx-swap-oob="@outOfBand" hx-get="/Board?handler=Column&status=@Model.Status" hx-trigger="sse:column-@Model.Status, sse:resync, board:resync from:body" hx-swap="outerHTML" hx-sync="this:replace" hx-disinherit="hx-sync">
     <h2>@Model.Status <span id="count-@Model.Status" class="count">@Model.Cards.Count</span></h2>
     <div id="cards-@Model.Status" class="cards">
         @foreach (var card in Model.Cards)
