@@ -90,6 +90,31 @@ public class BuildDetailPageTests(WebAppFactory factory) : IClassFixture<WebAppF
     }
 
     [Fact]
+    public async Task Test_runs_are_capped_at_200()
+    {
+        var buildId = await BoardDb.AddBuildAsync(factory, BuildStatus.Running);
+        var baseTime = new DateTime(2026, 11, 10, 8, 0, 0, DateTimeKind.Utc);
+        var runs = Enumerable.Range(0, 201)
+            .Select(i => new TestRun
+            {
+                Id = Guid.NewGuid(),
+                BuildId = buildId,
+                Status = TestStatus.Passed,
+                CreatedAt = baseTime.AddSeconds(i),
+            })
+            .ToArray();
+        await AddTestRunsAsync(runs);
+        using var client = await AuthTestClient.CreateAuthenticatedClientAsync(factory);
+
+        var body = await client.GetStringAsync($"/Builds/{buildId}");
+
+        Assert.Equal(200, Regex.Matches(body, "<tr id=\"test-run-").Count);
+        Assert.Contains("<p id=\"test-runs-capped\" class=\"empty\">Showing at most 200 test runs.</p>", body);
+        Assert.Contains($"<tr id=\"test-run-{runs[200].Id}\">", body);
+        Assert.DoesNotContain($"<tr id=\"test-run-{runs[0].Id}\">", body);
+    }
+
+    [Fact]
     public async Task Test_runs_are_newest_first_with_durations()
     {
         var buildId = await BoardDb.AddBuildAsync(factory, BuildStatus.Running);
