@@ -21,6 +21,7 @@ public sealed class AnalyticsService(FactoryDbContext db, TimeProvider? time = n
 
     public async Task<IReadOnlyList<PhaseSample>> GetSamplesAsync(int maxPerPhase = MaxSamples, CancellationToken ct = default)
     {
+        maxPerPhase = Math.Clamp(maxPerPhase, 0, MaxSamples);
         var runningRows = await db.WorkflowHistory.AsNoTracking()
             .Where(h => h.ActivityName == "Build" && h.OldStatus == "Running"
                 && h.ElapsedMilliseconds != null && h.BuildId != null)
