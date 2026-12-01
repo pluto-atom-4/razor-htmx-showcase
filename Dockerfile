@@ -1,5 +1,5 @@
 # Dependabot proposes updates of the pinned digests (.github/dependabot.yml).
-# The SDK tag must satisfy global.json (latestPatch stays inside one feature band).
+# The SDK tag must satisfy global.json (10.0.301 or a later 10.0 feature band).
 FROM mcr.microsoft.com/dotnet/sdk:10.0.301@sha256:ea8bde36c11b6e7eec2656d0e59101d4462f6bd630730f2c8201ed0572b295d5 AS build
 WORKDIR /src
 COPY global.json ./
