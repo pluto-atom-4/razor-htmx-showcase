@@ -69,7 +69,7 @@ Wait by elapsed time, not by a fixed count of polls.
 |---|---|---|---|
 | `ci` full (a `push` run on `main` is always full; a pull request run that changes production files) | 3.4 to 4.3 minutes, up to about 7.5 minutes when it fails late | at 150 s | every 30 s to 300 s, every 60 s to 600 s, every 120 s to 900 s (the last check is the one at or before 900 s) |
 | `ci` short (a pull request that changes only non-production files) | 5 to 30 seconds (4 s for the first one, #83; 10 s for #123) | at 15 s | every 10 s to 120 s; if still running, next check at 150 s, then as the full schedule (30 s steps) |
-| CodeQL | 88 to 120 seconds (#122 lists 99 to 120; 88 s was measured for #123) | at 75 s | every 15 s to 150 s, then every 30 s to 600 s; no job limit is stated, so report a timeout after 600 s |
+| CodeQL | 88 to 120 seconds (#122 lists 99 to 120; 88 s was measured for #123; 97 to 118 s on five more runs) | at 90 s | every 15 s to 150 s, then every 30 s to 600 s; no job limit is stated, so report a timeout after 600 s |
 | dependency-review | about 10 seconds | at 10 s | every 10 s to 60 s, then every 30 s to 300 s (its job limit is 5 minutes) |
 | other workflows (for example Dependabot Updates, 30 to 103 s) | see the run | at 30 s | every 30 s to 300 s, then every 60 s to 600 s |
 
@@ -79,15 +79,16 @@ Wait by elapsed time, not by a fixed count of polls.
 
 **Wait for the runs of a SHA.**
 1. Resolve the head SHA, then list the runs: `gh run list --repo <repo> --limit 50 --json databaseId,workflowName,headSha,createdAt,status,conclusion`, filtered on that `headSha`. A SHA has several runs (`ci`, CodeQL, dependency-review). If none exists, check every 10 seconds up to 90 seconds after the push or merge, then report that no run started.
-2. Set each run's schedule from the table with its own `createdAt` as the origin. Sleep until the next check time minus the elapsed time, and allow a few seconds for tool overhead. If a first-check time has already passed because you started late, check at once; keep waiting only for the runs that are still running, each on its own schedule. Check each run with `gh run view <id> --json status,conclusion,headSha,createdAt,updatedAt`. Make one pass over all runs per check time, not one loop per run.
+2. Set each run's schedule from the table with its own `createdAt` as the origin. After each pass recompute the next check time from GitHub time and sleep for the difference. A call can take 1 to 2 seconds: if a check time was missed, check at once instead of skipping it. If a first-check time has already passed because you started late, check at once; keep waiting only for the runs that are still running, each on its own schedule. Check each run with `gh run view <id> --json status,conclusion,headSha,createdAt,updatedAt`. A check pass is one `gh run list` call filtered on the SHA: it returns the status of every run at once. Use `gh run view` only to read the jobs or steps of a run. Make one pass per check time, not one loop per run; when the check times of two runs fall within a few seconds of each other, make one pass for both.
 3. Stop when every run of the SHA is `completed`. `gh pr checks` lists a short check named "CodeQL" next to the three "Analyze" jobs; it is a check like the others, and it may show `skipping`.
 4. A run that ends `cancelled`, or a head SHA that is no longer the PR's head (`cancel-in-progress` in `ci.yml` cancels superseded runs), is `superseded`: report it as such, not as a verdict, and look for the run of the new head. If the head moved while you waited, report the old SHA's results and the new head's status separately.
-5. Verify with separate calls: `gh pr checks <PR>` or `gh run view`, and that every run's head SHA is the one you were asked about. Never base the verdict on the exit code of `gh pr checks --watch` or `gh run watch`.
+5. Before you report, read the PR's `headRefOid` again. If it differs from the SHA you were asked about, report the old SHA's results and the new head's status separately; `gh pr checks` lists only the current head, so verify an old SHA by run id with `gh run view`. Verify with separate calls: `gh pr checks <PR>` or `gh run view`, and that every run's head SHA is the one you were asked about. Never base the verdict on the exit code of `gh pr checks --watch` or `gh run watch`.
 
 **Wait for an owner merge.** Check `gh pr view <PR> --json state,mergedAt` every 60 seconds for the first 5 minutes after the request, every 120 seconds until 15 minutes, every 300 seconds until 30 minutes. Then report "not merged" with the time of the last check and stop. After a merge, the run on `main` is a `push` run: full schedule.
 
 **How to wait.**
 - Put each wait stage into one Bash command with a loop and `sleep` inside it, so that a stage costs one tool call. Pass `timeout 600000` to the Bash tool for every wait stage (its default is 120000 ms). A stage lasts at most 570 seconds; chain commands for longer waits.
+- The harness may move a stage that runs longer than about 180 seconds to the background even with `timeout 600000`. It still runs to the end and you are notified. Do not poll its output file; read it once after the stage's expected end.
 - Do not use `pgrep -f`, `until ! pgrep` or any condition that matches its own command line: such a loop never ends.
 - `gh` prints a `gh event listen` hint on stderr; ignore it.
 
