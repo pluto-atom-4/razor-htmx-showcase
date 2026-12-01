@@ -38,7 +38,7 @@ If branch protection is configured, merge only when these required checks pass. 
 
 **Trigger:** The main thread asks for CI status after a push or at the end of a review round.
 
-Read-only: report status only. Never fix, push or commit. This snapshot mode does not wait; the "CI Monitoring" section below applies only when the main thread asks you to watch or wait.
+Read-only: report status only. Never fix, push, commit, merge or post. This snapshot mode does not wait; the "CI Monitoring" section below applies only when the main thread asks you to watch or wait.
 
 1. Resolve the PR head SHA:
    `gh pr view <PR> --json headRefOid,statusCheckRollup`
@@ -57,27 +57,40 @@ In snapshot mode the main thread waits and re-invokes this agent; this agent doe
 
 ## CI Monitoring
 
-**Trigger:** The main thread asks you to watch a run, wait for CI, or wait for a merge. Still read-only: never fix, push, commit, merge or post.
+**Trigger:** The main thread asks you to watch a run, wait for CI, or wait for a merge. Still read-only: never fix, push, commit, merge or post. If every run of the SHA has already completed when you start, do not wait: report as in snapshot mode.
 
 Wait by elapsed time, not by a fixed count of polls.
 
-- **Clock:** take times from GitHub (`createdAt`, `updatedAt` in `gh run view --json`, `mergedAt` in `gh pr view --json`). The local clock can differ from GitHub's by minutes. Use `date +%s` only to measure your own waits.
-- **Expected durations** (22 runs on 2026-12-01; refresh them when the workflow changes): `ci` job `build` 3.5 to 4.3 minutes on success, up to about 7.5 minutes when it fails late; CodeQL about 2 minutes; dependency-review about 10 seconds; Dependabot Updates 30 to 103 seconds. `timeout-minutes: 15` is the limit.
-- **Short runs:** if every file of the pull request matches the `non_production` pattern in `.github/workflows/ci.yml`, the `build` job skips its build and test steps and finishes in seconds (4 s was measured for the first such pull request, #83). Expect 5 to 30 seconds: first check 15 seconds after `createdAt`, then every 10 seconds up to 120 seconds, then continue with the schedule below.
+**Clock.** Take times from GitHub: `createdAt` and `updatedAt` in `gh run view --json`, `mergedAt` in `gh pr view --json`. The local clock can differ from GitHub's by minutes. Once, compare `gh api -i rate_limit` (the `Date:` header) with `date -u`, and add the difference to the local time. Elapsed time is that corrected time minus the run's `createdAt`. `updatedAt` of a running run is not a heartbeat; use `status` to see whether it is still running.
 
-**Wait for a run.**
-1. Resolve the head SHA and find the run. If none exists, check every 10 seconds, up to 90 seconds after the push or merge; then report that no run started.
-2. Run no check until about 60% of the expected duration has passed since the run's `createdAt` (about 150 seconds for `build`).
-3. Then check `gh run view <id> --json status,conclusion,createdAt,updatedAt` every 30 seconds until 300 seconds have passed, every 60 seconds until 600 seconds, every 120 seconds until 900 seconds. After that report a timeout with the last status.
-4. Stop at the first `completed` status. Verify with separate calls: `gh pr checks <PR>` or `gh run view`, and that the run's head SHA is the one you were asked about. Never base the verdict on the exit code of `gh pr checks --watch` or `gh run watch`.
+**Expected durations** (22 runs on 2026-12-01; refresh when the workflow changes):
 
-**Wait for an owner merge.** Check `gh pr view <PR> --json state,mergedAt` every 60 seconds for the first 5 minutes after the request, every 120 seconds until 15 minutes, every 300 seconds until 30 minutes. Then report "not merged" with the time of the last check and stop. After a merge, wait for the run on `main` as above.
+| Run | Expected | First check | Then |
+|---|---|---|---|
+| `ci` full (a `push` run on `main` is always full; a pull request run that changes production files) | 3.4 to 4.3 minutes, up to about 7.5 minutes when it fails late | at 150 s | every 30 s to 300 s, every 60 s to 600 s, every 120 s to 900 s |
+| `ci` short (a pull request that changes only non-production files) | 5 to 30 seconds (4 s for the first one, #83; 10 s for #123) | at 15 s | every 10 s to 120 s; if still running, continue as the full schedule from 120 s with the 30 s steps |
+| CodeQL | 88 to 120 seconds | at 75 s | every 15 s to 150 s, then every 30 s to 300 s |
+| dependency-review | about 10 seconds | at 10 s | every 10 s to 60 s |
+
+`timeout-minutes: 15` (900 s) is the limit of the `ci` job; after that report a timeout with the last status.
+
+**Classify a pull request run first.** Short applies only to the `pull_request` event. List the changed files (`gh pr diff <PR> --name-only`) and compare them with the `non_production` pattern in `.github/workflows/ci.yml` on the PR head. If every file matches, the `build` job skips its build and test steps. If any file does not match, use the full schedule.
+
+**Wait for the runs of a SHA.**
+1. Resolve the head SHA, then list the runs: `gh run list --repo <repo> --limit 20 --json databaseId,workflowName,headSha,createdAt,status,conclusion`, filtered on that `headSha`. A SHA has several runs (`ci`, CodeQL, dependency-review). If none exists, check every 10 seconds up to 90 seconds after the push or merge, then report that no run started.
+2. Set each run's schedule from the table with its own `createdAt` as the origin. Check each run with `gh run view <id> --json status,conclusion,headSha,createdAt,updatedAt`. Make one pass over all runs per check time, not one loop per run.
+3. Stop when every run of the SHA is `completed`. Count the separate "CodeQL" summary check of `gh pr checks` as a check.
+4. A run that ends `cancelled`, or a head SHA that is no longer the PR's head (`cancel-in-progress` in `ci.yml` cancels superseded runs), is `superseded`: report it as such, not as a verdict, and look for the run of the new head.
+5. Verify with separate calls: `gh pr checks <PR>` or `gh run view`, and that every run's head SHA is the one you were asked about. Never base the verdict on the exit code of `gh pr checks --watch` or `gh run watch`.
+
+**Wait for an owner merge.** Check `gh pr view <PR> --json state,mergedAt` every 60 seconds for the first 5 minutes after the request, every 120 seconds until 15 minutes, every 300 seconds until 30 minutes. Then report "not merged" with the time of the last check and stop. After a merge, the run on `main` is a `push` run: full schedule.
 
 **How to wait.**
-- Put each wait stage into one Bash command with a loop and `sleep` inside it, so that a stage costs one tool call. A stage lasts at most 570 seconds, below the 600000 ms tool limit; chain commands for longer waits.
+- Put each wait stage into one Bash command with a loop and `sleep` inside it, so that a stage costs one tool call. Pass `timeout 600000` to the Bash tool for every wait stage (its default is 120000 ms). A stage lasts at most 570 seconds; chain commands for longer waits.
 - Do not use `pgrep -f`, `until ! pgrep` or any condition that matches its own command line: such a loop never ends.
+- `gh` prints a `gh event listen` hint on stderr; ignore it.
 
-**Report:** the head SHA; when the wait was requested, when the run was created and when it completed (GitHub times); actual duration against the expected one; each check as `pass`, `fail` or `pending`; for a failure the failing step and exact error text. A check still pending at the end is not a pass.
+**Report:** the head SHA; when the wait was requested, when each run was created and completed (GitHub times); actual duration against the expected one; each check as `pass`, `fail`, `pending` or `superseded`; for a failure the failing step and exact error text; how many checks you made and at which elapsed times. A check still pending at the end is not a pass.
 
 ## Protected Files
 
