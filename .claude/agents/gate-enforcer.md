@@ -63,6 +63,7 @@ Wait by elapsed time, not by a fixed count of polls.
 
 - **Clock:** take times from GitHub (`createdAt`, `updatedAt` in `gh run view --json`, `mergedAt` in `gh pr view --json`). The local clock can differ from GitHub's by minutes. Use `date +%s` only to measure your own waits.
 - **Expected durations** (22 runs on 2026-12-01; refresh them when the workflow changes): `ci` job `build` 3.5 to 4.3 minutes on success, up to about 7.5 minutes when it fails late; CodeQL about 2 minutes; dependency-review about 10 seconds; Dependabot Updates 30 to 103 seconds. `timeout-minutes: 15` is the limit.
+- **Short runs:** if every file of the pull request matches the `non_production` pattern in `.github/workflows/ci.yml`, the `build` job skips its build and test steps and finishes in seconds (4 s was measured for the first such pull request, #83). Expect 5 to 30 seconds: first check 15 seconds after `createdAt`, then every 10 seconds up to 120 seconds, then continue with the schedule below.
 
 **Wait for a run.**
 1. Resolve the head SHA and find the run. If none exists, check every 10 seconds, up to 90 seconds after the push or merge; then report that no run started.
