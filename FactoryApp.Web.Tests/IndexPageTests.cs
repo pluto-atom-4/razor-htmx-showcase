@@ -38,6 +38,6 @@ public class IndexPageTests(WebAppFactory factory) : IClassFixture<WebAppFactory
 
         Assert.Contains("src=\"/lib/htmx/htmx.min.js\"", body);
         Assert.Contains("src=\"/lib/htmx/sse.js\"", body);
-        Assert.Contains("href=\"/css/app.css\"", body);
+        Assert.Matches("href=\"/css/app\\.css\\?v=[^\"]+\"", body);
     }
 }

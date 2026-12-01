@@ -48,9 +48,102 @@ public class BuildDetailPageTests(WebAppFactory factory) : IClassFixture<WebAppF
         Assert.Contains("<h1 id=\"build-name\">Failed Build B</h1>", body);
         Assert.Contains("<dd id=\"build-status\">Failed</dd>", body);
         Assert.Contains("<p id=\"build-description\">Build failed during testing phase</p>", body);
-        var live = body.IndexOf("<div id=\"build-live\">", StringComparison.Ordinal);
+        var live = body.IndexOf("<div id=\"build-live\" hx-ext=\"sse\" sse-connect=\"/events\">", StringComparison.Ordinal);
         var partsAndRuns = body.IndexOf("<div id=\"parts-and-runs\">", StringComparison.Ordinal);
         Assert.True(live >= 0 && partsAndRuns > live, "Parts and runs are not inside the build live region.");
+    }
+
+    [Fact]
+    public async Task Detail_connects_to_events_once_and_the_inner_element_carries_triggers()
+    {
+        using var client = await AuthTestClient.CreateAuthenticatedClientAsync(factory);
+
+        var body = await client.GetStringAsync($"/Builds/{FailedBuildId}");
+
+        Assert.Equal(1, Regex.Matches(body, "sse-connect=").Count);
+        var live = body.IndexOf("<div id=\"build-live\" hx-ext=\"sse\" sse-connect=\"/events\">", StringComparison.Ordinal);
+        var detail = body.IndexOf(DetailOpenTag(FailedBuildId), StringComparison.Ordinal);
+        Assert.True(live >= 0 && detail > live, "Build detail element is not inside the event source.");
+    }
+
+    [Fact]
+    public async Task Live_handler_returns_only_the_detail_element()
+    {
+        using var client = await AuthTestClient.CreateAuthenticatedClientAsync(factory);
+
+        using var response = await client.GetAsync($"/Builds/{FailedBuildId}?handler=Live");
+        var body = (await response.Content.ReadAsStringAsync()).Trim();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.StartsWith("<div id=\"build-detail\"", body, StringComparison.Ordinal);
+        Assert.Contains(DetailOpenTag(FailedBuildId), body);
+        Assert.Contains("<dd id=\"build-status\">Failed</dd>", body);
+        Assert.Contains("build-description", body);
+        Assert.Contains("parts-and-runs", body);
+        Assert.Contains("<section id=\"timeline\">", body);
+        Assert.DoesNotContain("<html", body);
+        Assert.DoesNotContain("sse-connect", body);
+        Assert.DoesNotContain("id=\"build-live\"", body);
+        Assert.DoesNotContain("id=\"build-name\"", body);
+    }
+
+    [Fact]
+    public async Task Live_handler_reflects_a_move_and_a_failed_test_run()
+    {
+        var buildId = await BoardDb.AddBuildAsync(factory, BuildStatus.Pending);
+        using var client = await AuthTestClient.CreateAuthenticatedClientAsync(factory);
+        var token = await AuthTestClient.FetchAntiforgeryTokenAsync(client, "/Board");
+
+        using var move = await client.PostAsync(
+            AuthTestClient.ChangeStatusPath, BoardDb.MoveForm(token, buildId, "Running", BoardModel.Stations[0]));
+        Assert.Equal(HttpStatusCode.OK, move.StatusCode);
+        using var run = await client.PostAsync(
+            AuthTestClient.SubmitTestRunPath, BoardDb.SubmitTestRunForm(token, buildId, "Failed", BoardModel.Stations[1], FailureCodes.Leak));
+        Assert.Equal(HttpStatusCode.OK, run.StatusCode);
+
+        var body = await client.GetStringAsync($"/Builds/{buildId}?handler=Live");
+
+        Assert.Contains("<dd id=\"build-status\">Running</dd>", body);
+        Assert.Equal(1, Regex.Matches(body, "<tr id=\"test-run-").Count);
+        Assert.Equal(new[] { "Build", "TestRun", "TestRun" }, Cells(body, "activity"));
+        Assert.Contains("<td data-field=\"failure-code\">LEAK</td>", body);
+    }
+
+    [Fact]
+    public async Task Live_handler_unknown_build_is_404()
+    {
+        using var client = await AuthTestClient.CreateAuthenticatedClientAsync(factory);
+
+        using var response = await client.GetAsync($"/Builds/{Guid.NewGuid()}?handler=Live");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Anonymous_htmx_live_get_gets_401_with_hx_redirect()
+    {
+        using var client = AuthTestClient.CreateClient(factory);
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/Builds/{FailedBuildId}?handler=Live");
+        request.Headers.Add("HX-Request", "true");
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.True(response.Headers.TryGetValues("HX-Redirect", out var values), "HX-Redirect header missing.");
+        Assert.StartsWith($"{AuthTestClient.LoginPath}?ReturnUrl=", Assert.Single(values));
+    }
+
+    [Fact]
+    public async Task App_script_wires_resync_and_reload()
+    {
+        using var client = await AuthTestClient.CreateAuthenticatedClientAsync(factory);
+
+        var script = await client.GetStringAsync("/app.js");
+
+        Assert.Contains("htmx:sseOpen", script);
+        Assert.Contains("htmx:sseError", script);
+        Assert.Contains("board:resync", script);
+        Assert.Contains("visibilitychange", script);
     }
 
     [Fact]
@@ -273,6 +366,11 @@ public class BuildDetailPageTests(WebAppFactory factory) : IClassFixture<WebAppF
         Assert.Equal(new[] { "n/a", "n/a", "LEAK" }, Cells(timeline, "failure-code"));
         Assert.Equal(new[] { "n/a", "n/a", "n/a" }, Cells(timeline, "elapsed"));
     }
+
+    private static string DetailOpenTag(string buildId) =>
+        $"<div id=\"build-detail\" hx-get=\"/Builds/{buildId}?handler=Live\" "
+        + $"hx-trigger=\"sse:analytics-changed[detail.data.includes('{buildId}')], sse:resync, board:resync from:body\" "
+        + "hx-swap=\"outerHTML\" hx-sync=\"this:replace\">";
 
     private static string[] Cells(string body, string field) =>
         Regex.Matches(body, $"<td data-field=\"{field}\">([^<]*)</td>")

@@ -18,7 +18,7 @@ public class LayoutAntiforgeryTests(WebAppFactory factory) : IClassFixture<WebAp
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.NotEmpty(HtmlAssert.MetaContent(body, "csrf-token"));
-        Assert.Contains("src=\"/app.js\"", body);
+        Assert.Matches("src=\"/app\\.js\\?v=[^\"]+\"", body);
         var form = LogoutForm.Match(body);
         Assert.True(form.Success, "Logout form posting to Login?handler=Logout not found.");
         Assert.Contains("name=\"__RequestVerificationToken\"", form.Value);

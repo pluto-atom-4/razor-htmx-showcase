@@ -23,3 +23,52 @@ document.body.addEventListener('htmx:responseError', function (event) {
         event.detail.target.textContent = 'The request failed. Reload the page and try again.';
     }
 });
+
+let sseOpened = false;
+let sseFailed = false;
+let hiddenSince = null;
+const HIDDEN_RESYNC_MS = 30000;
+const SSE_RELOAD_KEY = 'sse-reload';
+
+function resyncLive() {
+    htmx.trigger(document.body, 'board:resync');
+}
+
+document.body.addEventListener('htmx:sseOpen', function () {
+    try {
+        sessionStorage.removeItem(SSE_RELOAD_KEY);
+    } catch (e) {
+        // Blocked storage only disables the one-reload guard.
+    }
+    if (sseOpened || sseFailed) {
+        resyncLive();
+    }
+    sseOpened = true;
+});
+
+document.body.addEventListener('htmx:sseError', function (event) {
+    sseFailed = true;
+    var source = event.detail && event.detail.source;
+    if (!source || source.readyState !== EventSource.CLOSED) return;
+    fetch(location.href, { cache: 'no-store' })
+        .then(function (response) {
+            if (!response.ok) return;
+            if (sessionStorage.getItem(SSE_RELOAD_KEY)) return;
+            sessionStorage.setItem(SSE_RELOAD_KEY, '1');
+            location.reload();
+        })
+        .catch(function () {
+            // A failed fetch or blocked storage means no reload; sse.js keeps retrying.
+        });
+});
+
+document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden') {
+        hiddenSince = Date.now();
+        return;
+    }
+    if (hiddenSince !== null && Date.now() - hiddenSince >= HIDDEN_RESYNC_MS) {
+        resyncLive();
+    }
+    hiddenSince = null;
+});
