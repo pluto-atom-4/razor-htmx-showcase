@@ -1,10 +1,10 @@
 # razor-htmx-showcase
 
-Manufacturing workflow showcase (Build, Part, Test-run): ASP.NET Core minimal API + Razor Pages + HTMX, live updates over SSE, per-phase analytics. **No GraphQL.** Sprint 1 is merged; the remaining work is planned in discussion 2.
+Manufacturing workflow showcase (Build, Part, Test-run): ASP.NET Core minimal API + Razor Pages + HTMX, live updates over SSE, per-phase analytics. **No GraphQL.** The plan, roadmap, budget and gates are in discussion 2.
 
 ## Read first
 
-- Discussion 1: blueprint and its four decisions. Discussion 2: strategy, roadmap, budget and gates. Sprint 1 is in discussion 90; task scopes and design decisions are in discussions 44 and 45 until sprint posts and issues replace them. All in `pluto-atom-4/razor-htmx-showcase` (`gh api` or `gh discussion view`).
+- Discussion 1: blueprint and its four decisions. Discussion 2: strategy, roadmap, budget and gates, with a link to each sprint's post. A sprint post holds that sprint's readings and assessment; task scopes are in the sprint issues. Discussions 44 and 45 are design references. All in `pluto-atom-4/razor-htmx-showcase` (`gh api` or `gh discussion view`).
 - Start from the roadmap in discussion 2: take the next unmerged pull request, after checking the open items of its sprint.
 
 ## Rules
