@@ -24,3 +24,15 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    labels: [dependencies]
+    # Major and minor versions follow global.json and the target framework.
+    ignore:
+      - dependency-name: "dotnet/sdk"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "dotnet/aspnet"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]

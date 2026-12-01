@@ -1,0 +1,22 @@
+# Allowlist: a new file the image build needs must be re-included here.
+*
+!global.json
+!FactoryApp.Domain
+!FactoryApp.Web
+
+# Later rules win inside the re-included folders.
+**/bin
+**/obj
+**/.env*
+**/.claude
+**/.code-review-graph
+**/graphify-out
+**/.playwright-mcp
+**/TestResults
+**/node_modules
+**/.vs
+**/.idea
+**/*.user
+**/*.pfx
+**/*.pem
+**/*.key
