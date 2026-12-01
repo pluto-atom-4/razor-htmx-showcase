@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.RegularExpressions;
 using FactoryApp.Domain;
 using FactoryApp.Domain.Entities;
+using FactoryApp.Web.Pages;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -183,6 +184,60 @@ public class BuildDetailPageTests(WebAppFactory factory) : IClassFixture<WebAppF
 
         Assert.Contains(anchor, board);
         Assert.Contains(anchor, column);
+    }
+
+    [Fact]
+    public async Task Timeline_shows_seeded_error_and_failure_code()
+    {
+        using var client = await AuthTestClient.CreateAuthenticatedClientAsync(factory);
+
+        var body = await client.GetStringAsync($"/Builds/{FailedBuildId}");
+
+        Assert.Contains("<td data-field=\"error\">Voltage out of tolerance: 11.8V</td>", body);
+        Assert.Contains("<td data-field=\"failure-code\">SENSOR_FAULT</td>", body);
+        var partsAndRuns = body.IndexOf("<div id=\"parts-and-runs\">", StringComparison.Ordinal);
+        var timeline = body.IndexOf("<section id=\"timeline\">", StringComparison.Ordinal);
+        Assert.True(partsAndRuns >= 0 && timeline > partsAndRuns, "Timeline is not after parts and runs.");
+    }
+
+    [Fact]
+    public async Task Build_without_history_shows_the_empty_text()
+    {
+        var buildId = await BoardDb.AddBuildAsync(factory, BuildStatus.Pending);
+        using var client = await AuthTestClient.CreateAuthenticatedClientAsync(factory);
+
+        var body = await client.GetStringAsync($"/Builds/{buildId}");
+
+        Assert.Contains("<p id=\"timeline-empty\" class=\"empty\">No history</p>", body);
+        Assert.DoesNotContain("id=\"timeline-entries\"", body);
+    }
+
+    [Fact]
+    public async Task Board_actions_appear_in_order_with_station_operator_and_na_elapsed()
+    {
+        var buildId = await BoardDb.AddBuildAsync(factory, BuildStatus.Pending);
+        using var client = await AuthTestClient.CreateAuthenticatedClientAsync(factory);
+        var token = await AuthTestClient.FetchAntiforgeryTokenAsync(client, "/Board");
+
+        using var move = await client.PostAsync(
+            AuthTestClient.ChangeStatusPath, BoardDb.MoveForm(token, buildId, "Running", BoardModel.Stations[0]));
+        Assert.Equal(HttpStatusCode.OK, move.StatusCode);
+        using var run = await client.PostAsync(
+            AuthTestClient.SubmitTestRunPath, BoardDb.SubmitTestRunForm(token, buildId, "Failed", BoardModel.Stations[1], FailureCodes.Leak));
+        Assert.Equal(HttpStatusCode.OK, run.StatusCode);
+
+        var body = await client.GetStringAsync($"/Builds/{buildId}");
+
+        var timelineStart = body.IndexOf("<section id=\"timeline\">", StringComparison.Ordinal);
+        Assert.True(timelineStart >= 0, "Timeline section not found.");
+        var timeline = body[timelineStart..];
+        Assert.Equal(new[] { "Build", "TestRun", "TestRun" }, Cells(timeline, "activity"));
+        Assert.Equal(new[] { "Started", "Started", "Failed" }, Cells(timeline, "event"));
+        Assert.Equal(new[] { "Pending to Running", "Pending to Running", "Running to Failed" }, Cells(timeline, "change"));
+        Assert.Equal(new[] { "ASSEMBLY-1", "TEST-BAY-1", "TEST-BAY-1" }, Cells(timeline, "station"));
+        Assert.Equal(new[] { AuthTestClient.AdminEmail, AuthTestClient.AdminEmail, AuthTestClient.AdminEmail }, Cells(timeline, "operator"));
+        Assert.Equal(new[] { "n/a", "n/a", "LEAK" }, Cells(timeline, "failure-code"));
+        Assert.Equal(new[] { "n/a", "n/a", "n/a" }, Cells(timeline, "elapsed"));
     }
 
     private static string[] Cells(string body, string field) =>

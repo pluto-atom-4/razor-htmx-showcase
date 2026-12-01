@@ -1,18 +1,21 @@
 using FactoryApp.Domain;
 using FactoryApp.Domain.Entities;
+using FactoryApp.Web.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 
 namespace FactoryApp.Web.Pages;
 
-public class DetailModel(FactoryDbContext db) : PageModel
+public class DetailModel(FactoryDbContext db, TimelineService timelines) : PageModel
 {
     public const int MaxRows = 200;
 
     public BuildHeader Header { get; private set; } = null!;
 
     public PartsAndRuns Related { get; private set; } = null!;
+
+    public BuildTimeline Timeline { get; private set; } = null!;
 
     public async Task<IActionResult> OnGetAsync(Guid id, CancellationToken ct)
     {
@@ -25,6 +28,8 @@ public class DetailModel(FactoryDbContext db) : PageModel
         {
             return NotFound();
         }
+
+        Timeline = await timelines.GetAsync(id, ct);
 
         var parts = await db.Parts
             .AsNoTracking()
