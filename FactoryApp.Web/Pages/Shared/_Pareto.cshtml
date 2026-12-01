@@ -1,0 +1,36 @@
+@model IReadOnlyList<FactoryApp.Web.Services.ParetoItem>?
+<div id="pareto" class="pareto" hx-get="/Board?handler=Pareto" hx-trigger="sse:analytics-changed, sse:resync, board:resync from:body" hx-swap="outerHTML" hx-sync="this:replace">
+    <h2>Failure Pareto</h2>
+    @if (Model is null)
+    {
+        <p class="error" role="status">Failure data unavailable.</p>
+    }
+    else if (Model.Count == 0)
+    {
+        <p id="pareto-empty">No failed test runs.</p>
+    }
+    else
+    {
+        <table>
+            <thead>
+                <tr>
+                    <th scope="col">Failure code</th>
+                    <th scope="col">Count</th>
+                    <th scope="col">Share</th>
+                    <th scope="col">Cumulative</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var item in Model)
+                {
+                    <tr id="pareto-row-@(item.Code)">
+                        <th scope="row">@item.Code</th>
+                        <td id="pareto-count-@(item.Code)">@item.Count</td>
+                        <td id="pareto-share-@(item.Code)">@BoardModel.FormatPercent(item.Share)</td>
+                        <td id="pareto-cumulative-@(item.Code)">@BoardModel.FormatPercent(item.CumulativeShare)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>

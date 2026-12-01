@@ -11,13 +11,15 @@ using Microsoft.EntityFrameworkCore;
 
 namespace FactoryApp.Web.Pages;
 
-public class BoardModel(FactoryDbContext db, BuildService builds, IEventHub events, AnalyticsService analytics, ILogger<BoardModel> logger) : PageModel
+public class BoardModel(FactoryDbContext db, BuildService builds, IEventHub events, AnalyticsService analytics, ParetoService pareto, ILogger<BoardModel> logger) : PageModel
 {
     public static readonly string[] Stations = ["ASSEMBLY-1", "TEST-BAY-1", "TEST-BAY-2"];
 
     public IReadOnlyList<BoardColumn> Columns { get; private set; } = [];
 
     public PhaseStats? Stats { get; private set; }
+
+    public IReadOnlyList<ParetoItem>? Pareto { get; private set; }
 
     public async Task OnGetAsync(CancellationToken ct)
     {
@@ -36,6 +38,15 @@ public class BoardModel(FactoryDbContext db, BuildService builds, IEventHub even
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             logger.LogError(ex, "Phase statistics could not be read.");
+        }
+
+        try
+        {
+            Pareto = await pareto.GetAsync(ct);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            logger.LogError(ex, "Failure Pareto could not be read.");
         }
     }
 
@@ -124,6 +135,8 @@ public class BoardModel(FactoryDbContext db, BuildService builds, IEventHub even
 
     public async Task<IActionResult> OnGetPhaseCardsAsync(CancellationToken ct) =>
         Partial("_PhaseCards", await analytics.GetPhaseStatsAsync(ct));
+
+    public async Task<IActionResult> OnGetParetoAsync(CancellationToken ct) => Partial("_Pareto", await pareto.GetAsync(ct));
 
     // Each column is capped at 200 cards on its own, so the page and a move response agree.
     // Flat subquery values: a nullable record from FirstOrDefault is not reliably null in EF.

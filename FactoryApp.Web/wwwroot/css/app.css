@@ -76,6 +76,15 @@ td:last-child {
   text-align: right;
 }
 
+.pareto {
+  margin-bottom: 1rem;
+}
+
+.pareto h2 {
+  font-size: 1rem;
+  margin: 0 0 0.5rem;
+}
+
 .board {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
