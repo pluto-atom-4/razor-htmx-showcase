@@ -213,6 +213,40 @@ public class BuildDetailPageTests(WebAppFactory factory) : IClassFixture<WebAppF
     }
 
     [Fact]
+    public async Task Long_history_shows_the_latest_200_rows_and_the_notice()
+    {
+        var buildId = await BoardDb.AddBuildAsync(factory, BuildStatus.Running);
+        var baseTime = new DateTime(2026, 11, 10, 8, 0, 0, DateTimeKind.Utc);
+        var rows = Enumerable.Range(0, 201)
+            .Select(i => new WorkflowHistoryRecord
+            {
+                Id = Guid.NewGuid(),
+                BuildId = buildId,
+                WorkflowInstanceId = Guid.NewGuid(),
+                ActivityName = "Build",
+                EventType = "Started",
+                OldStatus = "Pending",
+                NewStatus = "Running",
+                RecordedAt = baseTime.AddSeconds(i),
+            })
+            .ToArray();
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<FactoryDbContext>();
+            db.WorkflowHistory.AddRange(rows);
+            await db.SaveChangesAsync();
+        }
+        using var client = await AuthTestClient.CreateAuthenticatedClientAsync(factory);
+
+        var body = await client.GetStringAsync($"/Builds/{buildId}");
+
+        Assert.Contains("<p id=\"timeline-truncated\" class=\"empty\">Showing the latest 200 history rows.</p>", body);
+        Assert.Equal(200, Regex.Matches(body, "<tr id=\"timeline-entry-").Count);
+        Assert.Contains($"<tr id=\"timeline-entry-{rows[200].Id}\">", body);
+        Assert.DoesNotContain($"<tr id=\"timeline-entry-{rows[0].Id}\">", body);
+    }
+
+    [Fact]
     public async Task Board_actions_appear_in_order_with_station_operator_and_na_elapsed()
     {
         var buildId = await BoardDb.AddBuildAsync(factory, BuildStatus.Pending);
