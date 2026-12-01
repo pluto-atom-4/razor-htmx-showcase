@@ -8,6 +8,7 @@
 
 <div id="board-live" hx-ext="sse" sse-connect="/events">
 <partial name="_PhaseCards" model="Model.Stats" />
+<partial name="_Pareto" model="Model.Pareto" />
 <div class="board">
     @foreach (var column in Model.Columns)
     {
