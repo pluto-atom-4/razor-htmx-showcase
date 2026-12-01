@@ -67,10 +67,11 @@ Wait by elapsed time, not by a fixed count of polls.
 
 | Run | Expected | First check | Then |
 |---|---|---|---|
-| `ci` full (a `push` run on `main` is always full; a pull request run that changes production files) | 3.4 to 4.3 minutes, up to about 7.5 minutes when it fails late | at 150 s | every 30 s to 300 s, every 60 s to 600 s, every 120 s to 900 s |
-| `ci` short (a pull request that changes only non-production files) | 5 to 30 seconds (4 s for the first one, #83; 10 s for #123) | at 15 s | every 10 s to 120 s; if still running, continue as the full schedule from 120 s with the 30 s steps |
-| CodeQL | 88 to 120 seconds | at 75 s | every 15 s to 150 s, then every 30 s to 300 s |
-| dependency-review | about 10 seconds | at 10 s | every 10 s to 60 s |
+| `ci` full (a `push` run on `main` is always full; a pull request run that changes production files) | 3.4 to 4.3 minutes, up to about 7.5 minutes when it fails late | at 150 s | every 30 s to 300 s, every 60 s to 600 s, every 120 s to 900 s (the last check is the one at or before 900 s) |
+| `ci` short (a pull request that changes only non-production files) | 5 to 30 seconds (4 s for the first one, #83; 10 s for #123) | at 15 s | every 10 s to 120 s; if still running, next check at 150 s, then as the full schedule (30 s steps) |
+| CodeQL | 88 to 120 seconds (#122 lists 99 to 120; 88 s was measured for #123) | at 75 s | every 15 s to 150 s, then every 30 s to 600 s; no job limit is stated, so report a timeout after 600 s |
+| dependency-review | about 10 seconds | at 10 s | every 10 s to 60 s, then every 30 s to 300 s (its job limit is 5 minutes) |
+| other workflows (for example Dependabot Updates, 30 to 103 s) | see the run | at 30 s | every 30 s to 300 s, then every 60 s to 600 s |
 
 `timeout-minutes: 15` (900 s) is the limit of the `ci` job; after that report a timeout with the last status.
 
@@ -79,7 +80,7 @@ Wait by elapsed time, not by a fixed count of polls.
 **Wait for the runs of a SHA.**
 1. Resolve the head SHA, then list the runs: `gh run list --repo <repo> --limit 20 --json databaseId,workflowName,headSha,createdAt,status,conclusion`, filtered on that `headSha`. A SHA has several runs (`ci`, CodeQL, dependency-review). If none exists, check every 10 seconds up to 90 seconds after the push or merge, then report that no run started.
 2. Set each run's schedule from the table with its own `createdAt` as the origin. Check each run with `gh run view <id> --json status,conclusion,headSha,createdAt,updatedAt`. Make one pass over all runs per check time, not one loop per run.
-3. Stop when every run of the SHA is `completed`. Count the separate "CodeQL" summary check of `gh pr checks` as a check.
+3. Stop when every run of the SHA is `completed`. `gh pr checks` also lists a short check named "CodeQL" next to the three "Analyze" jobs; it is a check like the others.
 4. A run that ends `cancelled`, or a head SHA that is no longer the PR's head (`cancel-in-progress` in `ci.yml` cancels superseded runs), is `superseded`: report it as such, not as a verdict, and look for the run of the new head.
 5. Verify with separate calls: `gh pr checks <PR>` or `gh run view`, and that every run's head SHA is the one you were asked about. Never base the verdict on the exit code of `gh pr checks --watch` or `gh run watch`.
 
