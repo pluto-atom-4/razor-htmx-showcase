@@ -10,7 +10,7 @@ Plan: [discussion 1](https://github.com/pluto-atom-4/razor-htmx-showcase/discuss
 
 **Sign-in**
 
-- Cookie sign-in (`factory.auth`, HttpOnly, SameSite=Lax, 8 hours sliding; Secure outside Development). Every page and `/events` need a signed-in user; the sign-in page, `/health` and static files do not.
+- Cookie sign-in (`factory.auth`, HttpOnly, SameSite=Lax; a session cookie whose ticket lasts 8 hours, sliding; Secure outside Development). Every page and `/events` need a signed-in user; the sign-in page, `/health` and static files do not.
 - After sign-in, `/` lists the 100 newest builds by name and status. The header links to the board.
 
 **Board (`/Board`)**
@@ -36,7 +36,7 @@ Plan: [discussion 1](https://github.com/pluto-atom-4/razor-htmx-showcase/discuss
 
 - Pending card: work in progress and oldest age. Running card: the same plus median, p90, sample count and untimed count of Running durations.
 - Test run card: first-pass yield (share of tested builds whose first finished run passed), builds tested, median, p90, sample count, untimed count.
-- Percentiles use linear interpolation over the newest 5000 samples per phase; no time window.
+- Percentiles use linear interpolation over up to 5000 samples per phase, taken from the newest rows; test-run samples are paired from the newest 10,000 history rows, so a pair whose start row lies outside that window is dropped. There is no time window.
 - Failure Pareto: all failed test runs by failure code with count, share and cumulative share; runs without a code count as UNKNOWN.
 
 **Live updates**
@@ -213,12 +213,12 @@ Rules that matter:
 
 ## Measured sprints
 
-A point is one point of the weekly Claude Code usage meter. A sprint is a budget, not a calendar week. The meter shows whole numbers and covers all work on the account. Only closed sprints are listed.
+A point is one point of the weekly Claude Code usage meter. A sprint is a budget, not a calendar week. The meter shows whole numbers and covers all work on the account. The budget per sprint is 8 to 10 points and never more than 10; a sprint may use less. Only closed sprints are listed.
 
 | Sprint | Points | Record |
 |---|---|---|
 | 2 | 5 | [discussion 97](https://github.com/pluto-atom-4/razor-htmx-showcase/discussions/97); pull requests #98 to #101 |
-| 3 | 6 | [issue #96](https://github.com/pluto-atom-4/razor-htmx-showcase/issues/96); pull requests #111 to #114 |
+| 3 | 6 | [issue #96](https://github.com/pluto-atom-4/razor-htmx-showcase/issues/96) (assessment); readings in [discussion 110](https://github.com/pluto-atom-4/razor-htmx-showcase/discussions/110); pull requests #111 to #114 |
 
 ## Workflow
 
