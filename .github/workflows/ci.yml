@@ -26,6 +26,9 @@ jobs:
           # The parent commit is needed to diff the pull request merge commit.
           fetch-depth: 2
           persist-credentials: false
+      # Not gated: a scripts-only pull request skips the later steps.
+      - name: Check shell script syntax
+        run: for f in scripts/*.sh; do bash -n "$f"; done
       - name: Detect production changes
         id: changes
         shell: bash
@@ -62,3 +65,34 @@ jobs:
         if: steps.changes.outputs.code == 'true'
       - run: dotnet ef database update --project FactoryApp.Domain
         if: steps.changes.outputs.code == 'true'
+      # CI has no real .env; the canary files let this check fail.
+      - name: Check the Docker build context
+        if: steps.changes.outputs.code == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in .env FactoryApp.Web/.env FactoryApp.Web/bin/ctx-canary FactoryApp.Domain/obj/ctx-canary .claude/ctx-canary graphify-out/ctx-canary; do
+            mkdir -p "$(dirname "$f")"
+            echo 'CTX_CANARY=1' > "$f"
+          done
+          out="$RUNNER_TEMP/build-context"
+          printf 'FROM scratch\nCOPY . /\n' | docker build -f - --output "type=local,dest=$out" .
+          test -f "$out/FactoryApp.Web/Program.cs"
+          unexpected=$(cd "$out" && find . -mindepth 1 -maxdepth 1 ! -name global.json ! -name FactoryApp.Web ! -name FactoryApp.Domain)
+          leaked=$(cd "$out" && find . \( -name '.env*' -o -name bin -o -name obj -o -name .claude -o -name graphify-out -o -name .git \))
+          if [ -n "$unexpected$leaked" ]; then
+            printf 'Unexpected in the build context:\n%s\n%s\n' "$unexpected" "$leaked"
+            exit 1
+          fi
+      - name: Build the app image
+        if: steps.changes.outputs.code == 'true'
+        run: docker compose --profile app build web
+      - name: Check the app image
+        if: steps.changes.outputs.code == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          user=$(docker image inspect --format '{{.Config.User}}' razor-htmx-web:local)
+          case "$user" in ''|0|root) echo "The image runs as root"; exit 1 ;; esac
+          found=$(docker run --rm --user 0 --entrypoint find razor-htmx-web:local / -xdev -name '.env*')
+          if [ -n "$found" ]; then printf '.env files in the image:\n%s\n' "$found"; exit 1; fi
