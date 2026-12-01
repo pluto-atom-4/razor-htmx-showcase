@@ -94,6 +94,8 @@ export SSE_COOKIE=$(printf '%s' "$password" | curl -s -b "$jar" -D - -o /dev/nul
   grep -o 'factory\.auth=[^;]*')
 unset password
 ./scripts/check-sse.sh
+rm -f "$jar"
+unset SSE_COOKIE
 ```
 
-`SSE_TIMEOUT` sets the wait in seconds (default 10). Exit codes: 0 ping received, 1 no ping, 2 usage error.
+`SSE_TIMEOUT` sets the wait in seconds (default 10). Exit codes: 0 ping received, 1 no ping, 2 usage or setup error.

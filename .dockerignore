@@ -1,4 +1,4 @@
-# Allowlist: a new file the image build needs must be re-included here.
+# Allowlist: a new top-level file or folder the image build needs must be re-included here.
 *
 !global.json
 !FactoryApp.Domain
