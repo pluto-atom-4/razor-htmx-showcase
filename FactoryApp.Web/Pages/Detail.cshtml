@@ -1,23 +1,9 @@
 @page "/Builds/{id:guid}"
-@using System.Globalization
 @model DetailModel
 @{
-    ViewData["Title"] = Model.Header.Name;
+    ViewData["Title"] = Model.Snapshot.Header.Name;
 }
-<h1 id="build-name">@Model.Header.Name</h1>
-<div id="build-live">
-    <dl id="build-summary">
-        <dt>Status</dt>
-        <dd id="build-status">@Model.Header.Status</dd>
-        <dt>Created</dt>
-        <dd id="build-created">@Model.Header.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss 'UTC'", CultureInfo.InvariantCulture)</dd>
-        <dt>Updated</dt>
-        <dd id="build-updated">@Model.Header.UpdatedAt.ToString("yyyy-MM-dd HH:mm:ss 'UTC'", CultureInfo.InvariantCulture)</dd>
-    </dl>
-    @if (!string.IsNullOrWhiteSpace(Model.Header.Description))
-    {
-        <p id="build-description">@Model.Header.Description</p>
-    }
-    <partial name="_PartsAndRuns" model="Model.Related" />
-    <partial name="_Timeline" model="Model.Timeline" />
+<h1 id="build-name">@Model.Snapshot.Header.Name</h1>
+<div id="build-live" hx-ext="sse" sse-connect="/events">
+    <partial name="_BuildLive" model="Model.Snapshot" />
 </div>

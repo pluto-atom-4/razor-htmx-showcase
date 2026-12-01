@@ -11,13 +11,32 @@ public class DetailModel(FactoryDbContext db, TimelineService timelines) : PageM
 {
     public const int MaxRows = 200;
 
-    public BuildHeader Header { get; private set; } = null!;
-
-    public PartsAndRuns Related { get; private set; } = null!;
-
-    public BuildTimeline Timeline { get; private set; } = null!;
+    public BuildSnapshot Snapshot { get; private set; } = null!;
 
     public async Task<IActionResult> OnGetAsync(Guid id, CancellationToken ct)
+    {
+        var snapshot = await LoadAsync(id, ct);
+        if (snapshot is null)
+        {
+            return NotFound();
+        }
+
+        Snapshot = snapshot;
+        return Page();
+    }
+
+    public async Task<IActionResult> OnGetLiveAsync(Guid id, CancellationToken ct)
+    {
+        var snapshot = await LoadAsync(id, ct);
+        if (snapshot is null)
+        {
+            return NotFound();
+        }
+
+        return Partial("_BuildLive", snapshot);
+    }
+
+    private async Task<BuildSnapshot?> LoadAsync(Guid id, CancellationToken ct)
     {
         var header = await db.Builds
             .AsNoTracking()
@@ -26,10 +45,10 @@ public class DetailModel(FactoryDbContext db, TimelineService timelines) : PageM
             .SingleOrDefaultAsync(ct);
         if (header is null)
         {
-            return NotFound();
+            return null;
         }
 
-        Timeline = await timelines.GetAsync(id, ct);
+        var timeline = await timelines.GetAsync(id, ct);
 
         var parts = await db.Parts
             .AsNoTracking()
@@ -50,10 +69,10 @@ public class DetailModel(FactoryDbContext db, TimelineService timelines) : PageM
             .Select(t => new DetailTestRun(t.Id, t.Status, t.FailureCode, t.Result, t.CreatedAt, t.CompletedAt))
             .ToListAsync(ct);
 
-        Header = header;
-        Related = new PartsAndRuns(parts, testRuns);
-        return Page();
+        return new BuildSnapshot(header, new PartsAndRuns(parts, testRuns), timeline);
     }
+
+    public record BuildSnapshot(BuildHeader Header, PartsAndRuns Related, BuildTimeline Timeline);
 
     public record BuildHeader(
         Guid Id,

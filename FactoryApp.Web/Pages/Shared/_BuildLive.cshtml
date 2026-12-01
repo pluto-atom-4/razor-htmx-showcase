@@ -1,0 +1,18 @@
+@using System.Globalization
+@model DetailModel.BuildSnapshot
+<div id="build-detail" hx-get="/Builds/@(Model.Header.Id)?handler=Live" hx-trigger="sse:analytics-changed[detail.data.includes('@(Model.Header.Id)')], sse:resync, board:resync from:body" hx-swap="outerHTML" hx-sync="this:replace">
+    <dl id="build-summary">
+        <dt>Status</dt>
+        <dd id="build-status">@Model.Header.Status</dd>
+        <dt>Created</dt>
+        <dd id="build-created">@Model.Header.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss 'UTC'", CultureInfo.InvariantCulture)</dd>
+        <dt>Updated</dt>
+        <dd id="build-updated">@Model.Header.UpdatedAt.ToString("yyyy-MM-dd HH:mm:ss 'UTC'", CultureInfo.InvariantCulture)</dd>
+    </dl>
+    @if (!string.IsNullOrWhiteSpace(Model.Header.Description))
+    {
+        <p id="build-description">@Model.Header.Description</p>
+    }
+    <partial name="_PartsAndRuns" model="Model.Related" />
+    <partial name="_Timeline" model="Model.Timeline" />
+</div>
