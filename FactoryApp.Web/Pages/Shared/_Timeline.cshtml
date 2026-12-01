@@ -1,0 +1,48 @@
+@using System.Globalization
+@using FactoryApp.Web.Services
+@model BuildTimeline
+<section id="timeline">
+    <h2>Timeline</h2>
+    @if (Model.Truncated)
+    {
+        <p id="timeline-truncated" class="empty">Showing the latest 200 history rows.</p>
+    }
+    @if (Model.Entries.Count == 0)
+    {
+        <p id="timeline-empty" class="empty">No history</p>
+    }
+    else
+    {
+        <table>
+            <thead>
+                <tr>
+                    <th>Time</th>
+                    <th>Activity</th>
+                    <th>Event</th>
+                    <th>Change</th>
+                    <th>Station</th>
+                    <th>Operator</th>
+                    <th>Failure code</th>
+                    <th>Error</th>
+                    <th>Elapsed</th>
+                </tr>
+            </thead>
+            <tbody id="timeline-entries">
+                @foreach (var entry in Model.Entries)
+                {
+                    <tr id="timeline-entry-@entry.Id">
+                        <td data-field="time">@entry.RecordedAt.ToString("yyyy-MM-dd HH:mm:ss 'UTC'", CultureInfo.InvariantCulture)</td>
+                        <td data-field="activity">@entry.Activity</td>
+                        <td data-field="event">@entry.EventType</td>
+                        <td data-field="change">@entry.OldStatus to @entry.NewStatus</td>
+                        <td data-field="station">@(entry.Station ?? "n/a")</td>
+                        <td data-field="operator">@(entry.Operator ?? "n/a")</td>
+                        <td data-field="failure-code">@(entry.FailureCode ?? "n/a")</td>
+                        <td data-field="error">@(entry.ErrorMessage ?? "n/a")</td>
+                        <td data-field="elapsed">@BoardModel.FormatDuration(entry.ElapsedMilliseconds is > 0 ? entry.ElapsedMilliseconds : null)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</section>
