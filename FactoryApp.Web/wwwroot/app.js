@@ -24,7 +24,7 @@ document.body.addEventListener('htmx:responseError', function (event) {
     }
 });
 
-let sseOpened = false;
+let sseOpenCount = 0;
 let sseFailed = false;
 let hiddenSince = null;
 const HIDDEN_RESYNC_MS = 30000;
@@ -38,21 +38,23 @@ document.body.addEventListener('htmx:sseOpen', function () {
     try {
         sessionStorage.removeItem(SSE_RELOAD_KEY);
     } catch (e) {
-        // Blocked storage only disables the one-reload guard.
+        // Blocked storage makes the later getItem throw, so the page never reloads (no reload loop).
     }
-    if (sseOpened || sseFailed) {
+    if (sseOpenCount > 0 || sseFailed) {
         resyncLive();
     }
-    sseOpened = true;
+    sseOpenCount++;
 });
 
 document.body.addEventListener('htmx:sseError', function (event) {
     sseFailed = true;
     var source = event.detail && event.detail.source;
     if (!source || source.readyState !== EventSource.CLOSED) return;
+    var opensAtError = sseOpenCount;
     fetch(location.href, { cache: 'no-store' })
         .then(function (response) {
-            if (!response.ok) return;
+            // A stream that reopened while the fetch was in flight means the page is healthy.
+            if (!response.ok || sseOpenCount !== opensAtError) return;
             if (sessionStorage.getItem(SSE_RELOAD_KEY)) return;
             sessionStorage.setItem(SSE_RELOAD_KEY, '1');
             location.reload();
