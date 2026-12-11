@@ -10,7 +10,7 @@ COPY FactoryApp.Domain/ FactoryApp.Domain/
 COPY FactoryApp.Web/ FactoryApp.Web/
 RUN dotnet publish FactoryApp.Web/FactoryApp.Web.csproj -c Release --no-restore -o /app/publish /p:UseAppHost=false
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:446dbac5f41166b69462c29c109999b5bfc893993c4fe112cfe4a25e953272c5
+FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:e4f02c02f087efd118ac2d279306df7ef2c686945dd9e42e53a5666564830cd7
 WORKDIR /app
 COPY --from=build /app/publish .
 USER $APP_UID
