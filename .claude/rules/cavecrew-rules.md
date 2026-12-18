@@ -17,12 +17,20 @@ Text rules for the repo agents. A `SubagentStart` hook in `.claude/settings.json
 - The main session runs git, `dotnet build`, `dotnet test`, `dotnet ef` and graph updates. Agents never run graph update commands. A `PostToolUse` hook in `.claude/settings.json` runs `code-review-graph update` after an Edit or Write when the tool is installed.
 - The owner merges. Agents never merge, close issues or delete branches.
 - Refusal and output tokens: `ambiguous. ask:`, `too-big. split:`, `needs-confirm. op:` (also for requests to edit protected or generated files), `ESCALATE to human`, `No issues.`, `No slop found.`
+- Agents with Bash search only inside the repository, put `timeout` on every shell command that can wait or search, and never write a wait whose condition matches its own command line (for example `pgrep -f` on the loop's own text). Instruction only: no hook enforces this.
+- The main session stops leftover commands of finished agents at the end of each loop, using only PIDs recorded when each command started (never name matches), with SIGTERM (never `kill -9` first).
 
 ## Handover
 
 - Builder: files changed with line ranges; whether a migration or seed change needs `dotnet ef` or `scripts/apply-migrations.sh` run by the main session; acceptance commands (usually `dotnet build` and `dotnet test --filter <name>`); anything not verified.
 - Main session: commands run with real output; not-run list; open questions.
 - Never claim a test passed unless it was run.
+
+## Main session checks
+
+- Compare each new file with the issue spec (the builder brief).
+- Grep changed files for wrapper tags such as `</content>`.
+- Run `dotnet build` before commit.
 
 ## Gates
 
@@ -58,7 +66,7 @@ Applies to review output; the plugin `caveman:cavecrew-reviewer` keeps its own f
 ## Honesty
 
 - Nothing here is validated beyond local runs and CI. Say "not run" for anything not run.
-- Planned features (SSE, analytics, timeline, replay, role-gated dispatch) are described as planned until their issue is merged.
+- Planned features (replay via `Last-Event-ID`, role-gated dispatch) are described as planned until their issue is merged.
 - Dead-code results for C# are unproven: a graph hit is a candidate, never proof. Razor handlers, partials and DI services are often found only by name or convention.
 - Tool lists in agent files express intent. Whether Claude Code enforces them for subagents is unverified.
 - The hooks were dry-run from the shell. The guard is not a security boundary.
