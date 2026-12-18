@@ -17,8 +17,8 @@ Text rules for the repo agents. A `SubagentStart` hook in `.claude/settings.json
 - The main session runs git, `dotnet build`, `dotnet test`, `dotnet ef` and graph updates. Agents never run graph update commands. A `PostToolUse` hook in `.claude/settings.json` runs `code-review-graph update` after an Edit or Write when the tool is installed.
 - The owner merges. Agents never merge, close issues or delete branches.
 - Refusal and output tokens: `ambiguous. ask:`, `too-big. split:`, `needs-confirm. op:` (also for requests to edit protected or generated files), `ESCALATE to human`, `No issues.`, `No slop found.`
-- Agents with Bash search only inside the repository, put `timeout` on every shell command that can wait or search, and never write a wait whose condition matches its own command line (for example `pgrep -f` on the loop's own text).
-- The main session checks `ps` for leftover commands of finished agents at the end of each loop and stops them with SIGTERM (never `kill -9` first).
+- Agents with Bash search only inside the repository, put `timeout` on every shell command that can wait or search, and never write a wait whose condition matches its own command line (for example `pgrep -f` on the loop's own text). Instruction only: no hook enforces this.
+- The main session stops leftover commands of finished agents at the end of each loop, using only PIDs recorded when each command started (never name matches), with SIGTERM (never `kill -9` first).
 
 ## Handover
 
@@ -28,7 +28,7 @@ Text rules for the repo agents. A `SubagentStart` hook in `.claude/settings.json
 
 ## Main session checks
 
-- Compare each new file with the spec.
+- Compare each new file with the issue spec (the builder brief).
 - Grep changed files for wrapper tags such as `</content>`.
 - Run `dotnet build` before commit.
 
